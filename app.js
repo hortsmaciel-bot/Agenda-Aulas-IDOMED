@@ -25,6 +25,16 @@ const ordSeg=x=>{const i=SEGS.indexOf(x);return i<0?99:i};
 function opts(sel,list,val){sel.innerHTML=list.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('');if(val!=null&&list.some(([v])=>v===val))sel.value=val}
 function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),3400)}
 const FMT=f=>f==='H'?'<span class="fmt h">hands-on</span>':'<span class="fmt d">demonstrativa</span>';
+/* Ilustrações simples de cada tipo de peça (desenho próprio, traço único) */
+const LIMB=(d,w)=>`<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" style="stroke:var(--soft)" stroke-width="${w-3.2}" stroke-linecap="round" stroke-linejoin="round"/>`;
+const ILU={
+ 'Cabeça':'<path d="M24 6c-7 0-11 5.2-11 11.5 0 4 1.6 7.3 4.2 9.3V31c0 1.4 1 2.4 2.4 2.4h1.6V42h5.6v-8.6h1.6c1.4 0 2.4-1 2.4-2.4v-4.2c2.6-2 4.2-5.3 4.2-9.3C35 11.2 31 6 24 6z" fill="currentColor" fill-opacity=".12" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M19.5 18.5h.01M28.5 18.5h.01" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
+ 'Torso com cabeça':'<circle cx="24" cy="9" r="5.5" fill="currentColor" fill-opacity=".12" stroke="currentColor" stroke-width="1.7"/><path d="M15 19.5c3-2.2 6-3 9-3s6 .8 9 3l-1 10.5c-.3 4 .5 8 1.5 11.5h-19c1-3.5 1.8-7.5 1.5-11.5z" fill="currentColor" fill-opacity=".12" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M22 14.4v2.4M26 14.4v2.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
+ 'Torso com membros':LIMB('M17.5 11l-4 13',4.6)+LIMB('M30.5 11l4 13',4.6)+LIMB('M20.5 27l-1.3 15',5.2)+LIMB('M27.5 27l1.3 15',5.2)+'<path d="M17 9.5c2.5-1.6 4.7-2 7-2s4.5.4 7 2l-.8 9c-.2 3 .3 5.5 1 8H16.8c.7-2.5 1.2-5 1-8z" fill="var(--soft)" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M17 9.5c2.5-1.6 4.7-2 7-2s4.5.4 7 2l-.8 9c-.2 3 .3 5.5 1 8H16.8c.7-2.5 1.2-5 1-8z" fill="currentColor" fill-opacity=".12"/><path d="M21.5 4.5v3M26.5 4.5v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
+ 'Membro superior':LIMB('M14 6l4 17 12 11',7.5)+LIMB('M30.5 34.5l3.2 4.2',5.6)+'<path d="M32.5 38.5l3.6 3.2M34.6 36.6l3.4 2.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+ 'Membro inferior':LIMB('M21 4.5l2 18.5-1.2 14.5',8.4)+LIMB('M22 39.5h8.5',5)
+};
+const ilu=seg=>`<svg viewBox="0 0 48 48" aria-hidden="true">${ILU[seg]||ILU['Cabeça']}</svg>`;
 const SNOW='<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 1.5v13M2.4 4.8l11.2 6.4M2.4 11.2l11.2-6.4M6.3 2.6L8 4.2l1.7-1.6M6.3 13.4L8 11.8l1.7 1.6"/></svg>';
 
 
@@ -205,7 +215,7 @@ async function carregarDados(){
  recalcPapeis();renderTudo();if($('dlg').open)renderForm();
 }
 function normAula(id,x){
- return{id,data:String(x.data||''),professor:String(x.professor||''),turma:String(x.turma||''),ciclo:String(x.ciclo||''),inicio:String(x.inicio||'').slice(0,5),fim:String(x.fim||'').slice(0,5),status:String(x.status||'pendente'),motivo:String(x.motivo||''),avisos:Array.isArray(x.avisos)?x.avisos.map(String):[],
+ return{id,data:String(x.data||''),professor:String(x.professor||''),turma:String(x.turma||''),ciclo:String(x.ciclo||''),inicio:String(x.inicio||'').slice(0,5),fim:String(x.fim||'').slice(0,5),status:String(x.status||'pendente'),motivo:String(x.motivo||''),telefone:String(x.telefone||''),notificadoEm:x.notificado_em||null,avisos:Array.isArray(x.avisos)?x.avisos.map(String):[],
   pratica:String(x.pratica||''),passo:PL.PASSOS[x.passo]?String(x.passo):'',
   pecas:(Array.isArray(x.pecas)?x.pecas:[]).filter(q=>q&&q.id).map(q=>({id:String(q.id),codigo:String(q.codigo||''),segmento:String(q.segmento||''),papel:PL.PAPEIS[q.papel]?String(q.papel):''})),
   criadoEm:x.criado_em,atualizadoEm:String(x.atualizado_em||'')};
@@ -310,7 +320,7 @@ function abrir(id){
  $('ftit').textContent=a?(dono?'Solicitação de aula':'Aula agendada'):(dono?'Registrar aula':'Solicitar aula');
  const sdF=PL.semestreDe(fData);
  $('fdata').textContent=cap(fmtDia.format(fromIso(fData)))+' · '+uni.nome+' · '+sdF.sem+'º semestre';
- $('fprof').value=a?a.professor:(ls.get('idomed-prof')||'');
+ $('fprof').value=a?a.professor:(ls.get('idomed-prof')||'');$('ftel').value=a?a.telefone:(ls.get('idomed-tel')||'');
  $('fciclo').value=a?.ciclo||ls.get('idomed-ciclo')||'';$('fturma').value=a?a.turma:(ls.get('idomed-turma')||'');
  $('fini').value=a?a.inicio:'';$('ffim').value=a?a.fim:'';
  $('fpasso').dataset.v=a?.passo||'';$('fpasso').value='';
@@ -335,7 +345,7 @@ function renderForm(){
  opts($('fpasso'),[['',vazio],...lista.map(s=>{const P=PL.PASSOS[s];return[s,`${P.nome} · ${P.fmt==='H'?'hands-on':'demonstrativa'}`]})],atual);
  $('fpasso').options[0].disabled=true;
  const s=$('fpasso').value,P=PL.PASSOS[s];
- $('fdica').innerHTML=P?`${FMT(P.fmt)} Etapa: ${esc(PL.ETAPAS[P.rank]||'')} · desgaste previsto ${P.meta}% por peça${P.reveza?' · demonstração em 1 MMSS e 1 MMII, revezados entre os semestres':''}`:'';
+ $('fdica').innerHTML=P?`${FMT(P.fmt)} Etapa: ${esc(PL.ETAPAS[P.rank]||'')}${dono?` · desgaste previsto ${P.meta}% por peça`:''}${P.reveza?' · demonstração em 1 MMSS e 1 MMII, revezados entre os semestres':''}`:'';
  renderFormPecas();
 }
 function renderFormPecas(){
@@ -344,22 +354,22 @@ function renderFormPecas(){
  const doTracado=pecasDoPasso(s,sd).map(p=>p.id);
  if(!fToque){fSel=new Set(sugestao(s,sd,fData,editId))}
  const tipoAlvo=doTracado.length?PL.PAPEIS[papelDe(doTracado[0])].tipo:'torso';
- const outras=pecas.filter(p=>!doTracado.includes(p.id)&&(fSel.has(p.id)||(['torso','membro','outro'].includes(PL.PAPEIS[papelDe(p.id)].tipo)&&p.segmento!=='Cabeça'&&(PL.PAPEIS[papelDe(p.id)].tipo===tipoAlvo||papelDe(p.id)==='RES'))));
+ const outras=pecas.filter(p=>!doTracado.includes(p.id)&&(fSel.has(p.id)||(['torso','membro','cabeca','outro'].includes(PL.PAPEIS[papelDe(p.id)].tipo)&&(PL.PAPEIS[papelDe(p.id)].tipo===tipoAlvo||papelDe(p.id)==='RES'))));
  const card=p=>{const pa=papelDe(p.id),ant=antesDe(p.id,fData,editId),atual=PL.desgaste(pa,ant),novo=PL.desgaste(pa,[...ant,{s,sem:sd.sem}]),livre=pecaLivre(p,fData);
-  return`<label class="pc${!livre?' ind':''}"><input type="checkbox" value="${esc(p.id)}"${fSel.has(p.id)?' checked':''}${somenteLeitura||fLer?' disabled':''}><span><b>${esc(p.codigo)}<span class="pp">${esc(PL.PAPEIS[pa].nome)}</span></b><small>${esc(p.segmento)} · ${esc(p.sexo)}${livre?'':' · indisponível nesta data'}</small><small>desgaste ${atual}% → ${novo}%</small></span></label>`};
+  return`<label class="pc${!livre?' ind':''}"><input type="checkbox" value="${esc(p.id)}"${fSel.has(p.id)?' checked':''}${somenteLeitura||fLer?' disabled':''}><span class="ilu">${ilu(p.segmento)}</span><span><b>${esc(p.codigo)}${dono?`<span class="pp">${esc(PL.PAPEIS[pa].nome)}</span>`:''}</b><small>${esc(p.segmento)} · ${esc(p.sexo)}${livre?'':' · indisponível nesta data'}</small>${dono?`<small>desgaste ${atual}% → ${novo}%</small>`:''}</span></label>`};
  const ord=(a,b)=>PL.ORDEM_PAPEIS.indexOf(papelDe(a.id))-PL.ORDEM_PAPEIS.indexOf(papelDe(b.id))||a.codigo.localeCompare(b.codigo);
  const tr=pecas.filter(p=>doTracado.includes(p.id)).sort(ord);
- $('fplist').innerHTML=(tr.length?`<p class="pgrp">Previstas no traçado para esta prática</p>`+tr.map(card).join(''):`<p class="pvazio">Nenhuma peça desta unidade está prevista para esta prática no ${sd.sem}º semestre.</p>`)
-  +(outras.length?`<p class="pgrp">Outras peças (fora do traçado desta prática: a solicitação vai com aviso)</p>`+outras.sort(ord).map(card).join(''):'');
+ $('fplist').innerHTML=(tr.length?`<p class="pgrp">${dono?'Previstas no traçado para esta prática':'Peças indicadas para esta prática'}</p>`+tr.map(card).join(''):`<p class="pvazio">Nenhuma peça desta unidade está indicada para esta prática no ${sd.sem}º semestre.</p>`)
+  +(outras.length?`<p class="pgrp">${dono?'Outras peças (fora do traçado desta prática: a solicitação vai com aviso)':'Outras peças da unidade'}</p>`+outras.sort(ord).map(card).join(''):'');
  contar();renderAvisos();
 }
 function contar(){const n=fSel.size;$('fpcount').textContent=n?`${n} selecionada${n>1?'s':''}`:'nenhuma selecionada'}
 function renderAvisos(){
  const s=$('fpasso').value,box=$('favs');
- if(!s||fLer){box.hidden=true;return}
+ if(!s||fLer||!dono){box.hidden=true;return}
  const av=avisosPara(fData,s,[...fSel],editId,$('fini').value);
  box.hidden=false;box.className='avs'+(av.length?'':' ok');
- box.innerHTML=av.length?`<strong>Atenção: esta solicitação foge do plano</strong><ul>${av.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><p style="margin:8px 0 0;color:var(--mute);font-size:12.5px">Você ainda pode enviar: a coordenação verá estes avisos antes de aprovar.</p>`:`<strong>${ICO.aprovada} Dentro do plano: ordem do traçado e desgaste conferidos.</strong>`;
+ box.innerHTML=av.length?`<strong>Atenção: esta solicitação foge do plano</strong><ul>${av.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:`<strong>${ICO.aprovada} Dentro do plano: ordem do traçado e desgaste conferidos.</strong>`;
 }
 $('fini').addEventListener('change',()=>{if($('dlg').open)renderAvisos()});
 $('fciclo').addEventListener('change',()=>{$('fpasso').value='';$('fpasso').dataset.v='';fToque=false;renderForm()});
@@ -369,25 +379,26 @@ $('fplist').addEventListener('change',e=>{const i=e.target;if(i.type!=='checkbox
 $('form').addEventListener('submit',async e=>{
  e.preventDefault();if(fLer)return;
  $('ferr').style.color='';
- const v={professor:$('fprof').value.trim(),ciclo:$('fciclo').value,turma:$('fturma').value.trim(),inicio:$('fini').value,fim:$('ffim').value,passo:$('fpasso').value};
+ const v={professor:$('fprof').value.trim(),telefone:$('ftel').value.trim(),ciclo:$('fciclo').value,turma:$('fturma').value.trim(),inicio:$('fini').value,fim:$('ffim').value,passo:$('fpasso').value};
  const falta=[['professor','Preencha o nome do professor.'],['ciclo','Selecione o ciclo.'],['turma','Informe a turma.'],['inicio','Preencha o horário de início.'],['fim','Preencha o horário de término.'],['passo','Selecione a prática.']].find(([k])=>!v[k]);
  if(falta){$('ferr').textContent=falta[1];return}
  if(v.fim<=v.inicio){$('ferr').textContent='O término precisa ser depois do início.';return}
+ {const dg=v.telefone.replace(/\D/g,'');if((!dono||dg)&&(dg.length<10||dg.length>13)){$('ferr').textContent='Informe o WhatsApp com DDD, por exemplo (21) 99999-9999.';$('ftel').focus();return}}
  if(!fSel.size){$('ferr').textContent='Selecione ao menos uma peça para a aula.';return}
  {const oc=ocupacaoDia(fData,editId);if(oc){$('ferr').textContent=msgOcupada(oc);return}}
  if(!fAnt&&!podeSolicitar(fData)){$('ferr').textContent='Esta data está bloqueada para agendamento.';return}
  const agora=new Date().toISOString(),sdS=PL.semestreDe(fData);
  const avisos=avisosPara(fData,v.passo,[...fSel],editId,v.inicio);
  const pcs=[...fSel].map(id=>{const p=pecas.find(x=>x.id===id);return{id,codigo:p?.codigo||'',segmento:p?.segmento||'',papel:papelDe(id)}});
- ls.set('idomed-prof',v.professor);ls.set('idomed-ciclo',v.ciclo);ls.set('idomed-turma',v.turma);
+ ls.set('idomed-prof',v.professor);ls.set('idomed-tel',v.telefone);ls.set('idomed-ciclo',v.ciclo);ls.set('idomed-turma',v.turma);
  $('fok').disabled=true;
  try{
   let r;
   if(dono){
-   const row={unidade_id:uni.id,data:fData,inicio:v.inicio,fim:v.fim,professor:v.professor,ciclo:v.ciclo,turma:v.turma,passo:v.passo,pratica:PL.PASSOS[v.passo].nome,janela:sdS.chave,pecas:pcs,avisos,atualizado_em:agora};
+   const row={unidade_id:uni.id,data:fData,inicio:v.inicio,fim:v.fim,professor:v.professor,telefone:v.telefone,ciclo:v.ciclo,turma:v.turma,passo:v.passo,pratica:PL.PASSOS[v.passo].nome,janela:sdS.chave,pecas:pcs,avisos,atualizado_em:agora};
    r=editId?await sb.from('aulas').update(row).eq('id',editId):await sb.from('aulas').insert({...row,status:'aprovada',decidido_em:agora});
   }else{
-   r=await sb.rpc('solicitar_aula',{p_unidade:uni.id,p_data:fData,p_inicio:v.inicio,p_fim:v.fim,p_professor:v.professor,p_ciclo:v.ciclo,p_turma:v.turma,p_passo:v.passo,p_pratica:PL.PASSOS[v.passo].nome,p_pecas:pcs,p_avisos:avisos});
+   r=await sb.rpc('solicitar_aula',{p_unidade:uni.id,p_data:fData,p_inicio:v.inicio,p_fim:v.fim,p_professor:v.professor,p_ciclo:v.ciclo,p_turma:v.turma,p_passo:v.passo,p_pratica:PL.PASSOS[v.passo].nome,p_pecas:pcs,p_avisos:avisos,p_telefone:v.telefone});
   }
   if(r.error)throw r.error;
   $('dlg').close();toast(dono?(editId?'Aula atualizada.':'Aula registrada e aprovada.'):'Solicitação enviada. Aguarde a aprovação da coordenação.');
@@ -420,34 +431,93 @@ function renderAprov(){
    return`<span title="${esc(q.segmento)}">${esc(q.codigo)} · ${esc(PL.PAPEIS[pa]?.nome||'')}${des?' · '+des:''}</span>`}).join('');
   return`<li class="req s-${st}"><div class="dt"><strong>${d.getDate()}</strong><span>${esc(fmtMesC.format(d).replace(/\./g,''))}</span></div>
   <div><h3>${esc(a.pratica)}${P?' '+FMT(P.fmt):''}</h3><div class="m">${esc(a.inicio)}–${esc(a.fim)} · ${esc(a.professor)}${a.ciclo?' · '+esc(PL.CICLOS[a.ciclo]||a.ciclo):''}${a.turma?' · '+esc(a.turma):''}${' · '+sdA.sem+'º semestre'}</div>
+  <div class="tel">WhatsApp: ${a.telefone?esc(a.telefone):'não informado'}</div>
   ${a.pecas.length?`<div class="pcs">${pcs}</div>`:''}
   ${cAp.length&&st!=='recusada'?`<div class="bad">Já existe aula aprovada neste dia: ${cAp.map(desc).join('; ')}.</div>`:''}
   ${cPe.length&&st==='pendente'?`<div class="alt">Outra solicitação pendente para o mesmo dia: ${cPe.map(desc).join('; ')}. Só uma pode ser aprovada.</div>`:''}
   ${bloqueio(a.data)?.tipoB==='con'?'<div class="alt">Segunda-feira: data sob consulta.</div>':''}
   ${av.map(x=>`<div class="alt">${esc(x)}</div>`).join('')}
   ${a.data<hojeIso&&aFiltro==='pendente'?'<div class="alt">A data desta solicitação já passou.</div>':''}
-  ${aFiltro==='recusada'&&a.motivo?`<div class="alt" style="color:var(--rec)">Motivo: ${esc(a.motivo)}</div>`:''}</div>
-  <div class="acts">${aFiltro==='pendente'?`<button class="btn del" data-rec="${esc(a.id)}">Recusar</button><button class="btn pri" data-ok="${esc(a.id)}"${bloqApr?' disabled title="Já existe aula aprovada neste dia"':''}>Aprovar</button>`:`<button class="btn" data-volta="${esc(a.id)}">Voltar para pendente</button>`}</div></li>`}).join('')
+  ${aFiltro==='recusada'&&a.motivo?`<div class="alt" style="color:var(--rec)">Justificativa: ${esc(a.motivo)}</div>`:''}${aFiltro==='aprovada'&&a.motivo?`<div class="alt" style="color:var(--mute)">Observação: ${esc(a.motivo)}</div>`:''}
+  ${aFiltro!=='pendente'&&a.notificadoEm?`<div class="env">${ICO.aprovada} Devolutiva aberta no WhatsApp em ${esc(ddmm(String(a.notificadoEm).slice(0,10)))}</div>`:''}</div>
+  <div class="acts">${aFiltro==='pendente'?`<button class="btn del" data-rec="${esc(a.id)}">Recusar</button><button class="btn pri" data-ok="${esc(a.id)}"${bloqApr?' disabled title="Já existe aula aprovada neste dia"':''}>Aprovar</button>`:`<button class="btn" data-volta="${esc(a.id)}">Voltar para pendente</button>${linkWA(a)?`<a class="btn wa sm" data-wa="${esc(a.id)}" href="${esc(linkWA(a))}" target="_blank" rel="noopener">${a.notificadoEm?'Reenviar':'Enviar'} devolutiva</a>`:''}`}</div></li>`}).join('')
   :`<li class="vz">${{pendente:'Nenhuma solicitação aguardando aprovação.',aprovada:'Nenhuma aula aprovada ainda.',recusada:'Nenhuma solicitação recusada.'}[aFiltro]}</li>`;
 }
+/* ---------- Devolutiva por WhatsApp ---------- */
+const numWA=t=>{let d=String(t||'').replace(/\D/g,'');if(d.length===10||d.length===11)d='55'+d;return d.length>=12&&d.length<=13?d:''};
+function msgWA(a,st,texto){
+ const dia=cap(new Intl.DateTimeFormat('pt-BR',{weekday:'long'}).format(fromIso(a.data)))+', '+a.data.slice(8,10)+'/'+a.data.slice(5,7)+'/'+a.data.slice(0,4);
+ const linhas=[`Olá, ${a.professor}!`,''];
+ if(st==='aprovada'){
+  linhas.push(`Sua solicitação de aula prática na ${uni.nome} foi APROVADA.`,'',`Data: ${dia}`,`Horário: ${a.inicio} às ${a.fim}`,`Prática: ${a.pratica}`,`Turma: ${a.turma}`,'','Peças reservadas:',...a.pecas.map(q=>`• ${q.codigo} – ${q.segmento||'peça'}`));
+  if(texto)linhas.push('',`Observação da coordenação: ${texto}`);
+ }else{
+  linhas.push(`Sua solicitação de aula prática na ${uni.nome} não pôde ser aprovada.`,'',`Data solicitada: ${dia}, ${a.inicio} às ${a.fim}`,`Prática: ${a.pratica}`,'',`Justificativa: ${texto||'—'}`,'',`Se quiser, faça uma nova solicitação: ${LINK_PROF}`);
+ }
+ linhas.push('','Coordenação do Laboratório de Anatomia · IDOMED × ITC');
+ return linhas.join('\n');
+}
+function linkWA(a,st,texto){
+ const n=numWA(a.telefone);if(!n)return'';
+ st=st||status(a);if(st==='pendente')return'';
+ return`https://wa.me/${n}?text=${encodeURIComponent(msgWA(a,st,texto??a.motivo))}`;
+}
+async function marcarAvisado(id){
+ const a=aulas.find(x=>x.id===id);const agora=new Date().toISOString();
+ if(a)a.notificadoEm=agora;
+ try{await sb.from('aulas').update({notificado_em:agora}).eq('id',id)}catch(e){}
+ renderTudo();
+}
+
 async function decidir(id,st,motivo){
- const a=aulas.find(x=>x.id===id);if(!a)return;
+ const a=aulas.find(x=>x.id===id);if(!a)return false;
  if(st==='aprovada'&&aulas.some(o=>o.id!==a.id&&o.data===a.data&&status(o)==='aprovada')){toast('Não é possível aprovar: já existe aula aprovada neste dia.');return false}
  try{
-  const r=await sb.from('aulas').update({status:st,motivo:st==='recusada'?(motivo||''):'',decidido_em:st==='pendente'?null:new Date().toISOString()}).eq('id',id);
+  const r=await sb.from('aulas').update({status:st,motivo:st==='pendente'?'':(motivo||''),decidido_em:st==='pendente'?null:new Date().toISOString(),notificado_em:null}).eq('id',id);
   if(r.error)throw r.error;
-  a.status=st;a.motivo=st==='recusada'?(motivo||''):'';recalcPapeis();renderTudo();carregarDados();
-  toast({aprovada:'Aula aprovada.',recusada:'Solicitação recusada.',pendente:'Solicitação voltou para pendente.'}[st]);
+  a.status=st;a.motivo=st==='pendente'?'':(motivo||'');a.notificadoEm=null;recalcPapeis();renderTudo();carregarDados();
+  if(st==='pendente')toast('Solicitação voltou para pendente.');
   return true;
  }catch(e){toast(msgErro(e));renderTudo();return false}
 }
+/* diálogo de decisão: texto para o professor, prévia da mensagem e, depois, o botão do WhatsApp */
+let decId=null,decSt='aprovada';
+function prevDec(){const a=aulas.find(x=>x.id===decId);if(a)$('dprev').textContent=msgWA(a,decSt,$('dmsg').value.trim())}
+function abrirDecisao(id,st){
+ const a=aulas.find(x=>x.id===id);if(!a)return;decId=id;decSt=st;
+ const rec=st==='recusada';
+ $('dtit2').textContent=rec?'Recusar solicitação':'Aprovar solicitação';
+ $('dsub2').textContent=`${a.pratica} · ${ddmm(a.data)} · ${a.professor}`;
+ $('dlab').firstChild.textContent=rec?'Justificativa para o professor ':'Observação para o professor ';
+ $('dlab').querySelector('small').textContent=rec?'(obrigatória, vai na devolutiva)':'(opcional, vai na devolutiva)';
+ $('dmsg').value='';$('dmsg').placeholder=rec?'Ex.: As peças estarão em preparo nesta data. Sugerimos quinta-feira, 18/02.':'Ex.: Chegar 15 minutos antes para a paramentação.';
+ $('dok').textContent=rec?'Recusar':'Aprovar';$('dok').className='btn '+(rec?'del':'pri');
+ $('derr').textContent='';$('dpasso1').hidden=false;$('dpasso2').hidden=true;prevDec();
+ $('ddec').showModal();$('dmsg').focus();
+}
+$('dmsg').addEventListener('input',prevDec);
+$('dcan').addEventListener('click',()=>$('ddec').close());
+$('dfim').addEventListener('click',()=>$('ddec').close());
+$('dform').addEventListener('submit',async e=>{e.preventDefault();
+ const txt=$('dmsg').value.trim();
+ if(decSt==='recusada'&&!txt){$('derr').textContent='Escreva a justificativa: ela vai para o professor.';$('dmsg').focus();return}
+ $('dok').disabled=true;const ok=await decidir(decId,decSt,txt);$('dok').disabled=false;
+ if(!ok){$('derr').textContent='Não foi possível registrar a decisão.';return}
+ const a=aulas.find(x=>x.id===decId),link=a?linkWA(a,decSt,txt):'';
+ $('dfeito').textContent=decSt==='aprovada'?'Aula aprovada.':'Solicitação recusada.';
+ $('dwatxt').textContent=link?'Agora envie a devolutiva ao professor pelo WhatsApp: a conversa abre com a mensagem pronta, é só tocar em enviar.':'O professor não informou um WhatsApp válido. A devolutiva não pode ser enviada por aqui.';
+ $('dwa').hidden=!link;if(link)$('dwa').href=link;
+ $('dpasso1').hidden=true;$('dpasso2').hidden=false;
+});
+$('dwa').addEventListener('click',()=>{if(decId)marcarAvisado(decId);setTimeout(()=>$('ddec').close(),300)});
 $('afilt').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;aFiltro=b.dataset.f;renderAprov()});
-$('areqs').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
- if(b.dataset.ok){b.disabled=true;await decidir(b.dataset.ok,'aprovada');}
+$('areqs').addEventListener('click',async e=>{
+ const w=e.target.closest('[data-wa]');if(w){marcarAvisado(w.dataset.wa);return}
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.ok)abrirDecisao(b.dataset.ok,'aprovada');
+ else if(b.dataset.rec)abrirDecisao(b.dataset.rec,'recusada');
  else if(b.dataset.volta){b.disabled=true;await decidir(b.dataset.volta,'pendente');}
- else if(b.dataset.rec){recId=b.dataset.rec;const a=aulas.find(x=>x.id===recId);$('rsub').textContent=a?`${a.pratica} · ${ddmm(a.data)} · ${a.professor}`:'';$('rmot').value='';$('rerr').textContent='';$('drec').showModal();$('rmot').focus()}});
-$('rcan').addEventListener('click',()=>$('drec').close());
-$('rform').addEventListener('submit',async e=>{e.preventDefault();$('rok').disabled=true;if(await decidir(recId,'recusada',$('rmot').value.trim()))$('drec').close();$('rok').disabled=false});
+});
 
 /* ---------- Plano do ano letivo (somente a coordenação) ---------- */
 let anoPlano=anoAtual();
@@ -467,7 +537,7 @@ function renderPlano(){
  const tIds=['T1','T2','T3','T4'].flatMap(pa=>grupos[pa]||[]).map(p=>p.id);
  let h='<thead><tr><th>Peça</th>'+PL.SEMESTRES.map(S=>`<th>${S.nome} de ${anoPlano} · lado ${S.lado==='R'?'direito':'esquerdo'}</th>`).join('')+'</tr></thead><tbody>';
  h+=`<tr><td><strong>Bancadas</strong><small>hands-on · T1 a T4 juntas</small></td>${PL.SEMESTRES.map(S=>`<td><div class="chips">${[...PL.BANC.A,...PL.BANC.B].map(([s])=>chip(s,tIds,S.id)).join('')}</div></td>`).join('')}</tr>`;
- for(const pa of ['T1','T2','T3','T4','CORPO','MS','MI']){
+ for(const pa of ['T1','T2','T3','T4','CORPO','MS','MI','CAB']){
   const ps=grupos[pa]||[],ids=ps.map(p=>p.id),P=PL.PAPEIS[pa];
   h+=`<tr><td><strong>${esc(P.nome)}</strong><small>${ps.length?ps.map(p=>esc(p.codigo)).join(', '):'sem peça'}</small><small>${esc(P.desc)}</small></td>`;
   const usosAno=ids.map(id=>usosDe(id,null,true,anoPlano));
@@ -503,7 +573,7 @@ function renderPecas(){
  const lst=pecas.filter(p=>(!pFiltro||p.segmento===pFiltro)&&(!sx||p.sexo===sx)&&(!q||p.codigo.toLowerCase().includes(q)))
   .sort((a,b)=>ordSeg(a.segmento)-ordSeg(b.segmento)||a.codigo.localeCompare(b.codigo));
  $('ptb').innerHTML=lst.length?lst.map(p=>{const pa=papelDe(p.id),P=PL.PAPEIS[pa],d=desgasteDe(p.id,null,true);
-  return`<tr><td class="cod c1">${esc(p.codigo)}</td><td class="c2"><span class="seg"><i></i>${esc(p.segmento)} · ${esc(p.sexo)}</span>${p.obs?`<div class="obs">${esc(p.obs)}</div>`:''}</td><td class="c3 desg"><strong>${esc(P.nome)}</strong> <span class="obs" style="display:inline">${papeis[p.id]?.origem==='coordenação'?'fixado':'automático'}</span>${['torso','membro'].includes(P.tipo)?`<div class="bar${d>90?' alto':''}"><i style="width:${Math.min(d,100)}%"></i></div><div class="barl"><span>desgaste <strong>${d}%</strong></span></div>`:''}</td><td class="c4">${situacaoTxt(p)}</td><td class="c5"><button class="btn" data-p="${esc(p.id)}">Editar</button></td></tr>`}).join('')
+  return`<tr><td class="cod c1">${esc(p.codigo)}</td><td class="c2"><span class="seg"><i></i>${esc(p.segmento)} · ${esc(p.sexo)}</span>${p.obs?`<div class="obs">${esc(p.obs)}</div>`:''}</td><td class="c3 desg"><strong>${esc(P.nome)}</strong> <span class="obs" style="display:inline">${papeis[p.id]?.origem==='coordenação'?'fixado':'automático'}</span>${['torso','membro','cabeca'].includes(P.tipo)?`<div class="bar${d>90?' alto':''}"><i style="width:${Math.min(d,100)}%"></i></div><div class="barl"><span>desgaste <strong>${d}%</strong></span></div>`:''}</td><td class="c4">${situacaoTxt(p)}</td><td class="c5"><button class="btn" data-p="${esc(p.id)}">Editar</button></td></tr>`}).join('')
   :`<tr><td colspan="5" class="obs" style="text-align:center;padding:28px">${tot?'Nenhuma peça encontrada com esses filtros.':'As peças desta unidade ainda não foram cadastradas.'}</td></tr>`;
  $('pnota').textContent=sb?'Somente você vê esta aba. Situação, períodos de indisponibilidade e papel no plano valem na hora para as novas solicitações.':'Modo de demonstração: as peças cadastradas aqui não ficam salvas.';
 }
@@ -524,7 +594,7 @@ function abrirPeca(id){
  $('pst').value=pEdit?.situacao||'disponivel';$('pobs').value=pEdit?.obs||'';
  const auto=pEdit?PL.PAPEIS[papelDe(pEdit.id)]:null;
  opts($('ppapel'),[['',`Automático${pEdit&&papeis[pEdit.id]?.origem!=='coordenação'?' (hoje: '+auto.nome+')':''}`],...PL.ORDEM_PAPEIS.map(k=>[k,`${PL.PAPEIS[k].nome} · ${PL.PAPEIS[k].desc}`])],pEdit?.papel||'');
- $('ppapeldica').textContent='No automático, o plano distribui os torsos com membros em T1/T2 (masculinos) e T3/T4 (femininos), o torso com cabeça como corpo completo e os membros nos traçados de MMSS e MMII.';
+ $('ppapeldica').textContent='No automático, o plano distribui os torsos com membros em T1/T2 (masculinos) e T3/T4 (femininos), o torso com cabeça como corpo completo, os membros nos traçados de MMSS e MMII e as cabeças avulsas no traçado de cabeça (intubação e anatomia).';
  $('pbls').innerHTML='';(pEdit?.bloqueios||[]).forEach(linhaBloqueio);
  $('perr').textContent='';$('pdel').hidden=!pEdit;$('pdel').textContent='Excluir';
  $('dpec').showModal();$('pcod').focus();

@@ -3,7 +3,8 @@
 (function(g){
 'use strict';
 
-const CICLOS={BAS:'Básico',CLI:'Clínico',INT:'Internato',MAG:'Aula Magna'};
+const CICLOS={BAS:'Básico',CLI:'Clínico',INT:'Internato'};
+/* ciclo 'ALL' = prática aberta a qualquer ciclo (demonstrações gerais e anatomia) */
 const ETAPAS={1:'Ultrassom',2:'Não invasivos',3:'Membros invasivos',4:'Punções cavitárias',5:'Intubação e acessos',6:'Pericardiocentese',7:'Cirúrgico',9:'Anatomia'};
 
 /* Semestres do ano letivo: o 1º usa o lado direito das peças; o 2º, o lado esquerdo.
@@ -14,7 +15,7 @@ const semestreDe=data=>{const y=+data.slice(0,4),m=+data.slice(5,7),sem=m<=6?1:2
 /* Cada "passo" é uma aula do traçado (um chip da síntese B).
    meta = desgaste do protocolo; terr = território nos torsos (m = linha média, l = lado); rank = etapa de invasividade */
 const PASSOS={
- inaug:{nome:'Toracocentese e colecistectomia por videolaparoscopia',curto:'Tóraco + colecistectomia VLP',ciclo:'MAG',fmt:'D',meta:8,terr:'l',rank:4},
+ inaug:{nome:'Toracocentese e colecistectomia por videolaparoscopia',curto:'Tóraco + colecistectomia VLP',ciclo:'ALL',fmt:'D',meta:8,terr:'l',rank:4},
  usA:{nome:'Anestesia guiada por ultrassom',curto:'US anestesia',ciclo:'CLI',fmt:'H',meta:4,terr:'l',rank:1},
  fastC:{nome:'Ultrassonografia FAST',curto:'FAST Clín',ciclo:'CLI',fmt:'D',meta:4,terr:'m',rank:1},
  fastI:{nome:'Ultrassonografia FAST',curto:'FAST Int',ciclo:'INT',fmt:'D',meta:4,terr:'m',rank:1},
@@ -41,10 +42,10 @@ const PASSOS={
  avcB:{nome:'Acesso venoso central e punção venosa central',curto:'Bases AVC + PVC',ciclo:'BAS',fmt:'D',meta:8,terr:'l',rank:5},
  avcC:{nome:'Acesso venoso central',curto:'AVC Clín',ciclo:'CLI',fmt:'H',meta:8,terr:'l',rank:5},
  avcI:{nome:'Acesso venoso central e punção venosa central',curto:'AVC + PVC Int',ciclo:'INT',fmt:'H',meta:8,terr:'l',rank:5},
- tiM:{nome:'Aula Magna: prática de terapia intensiva',curto:'Magna TI',ciclo:'MAG',fmt:'D',meta:8,terr:'l',rank:5},
- perM:{nome:'Aula Magna: pericardiocentese',curto:'Pericárdio Magna',ciclo:'MAG',fmt:'D',meta:4,terr:'l',rank:6},
+ tiM:{nome:'Prática de terapia intensiva',curto:'Terapia intensiva',ciclo:'ALL',fmt:'D',meta:8,terr:'l',rank:5},
+ perM:{nome:'Pericardiocentese',curto:'Pericárdio demonstração',ciclo:'ALL',fmt:'D',meta:4,terr:'l',rank:6},
  perI:{nome:'Pericardiocentese',curto:'Pericárdio Int',ciclo:'INT',fmt:'H',meta:8,terr:'l',rank:6},
- traq:{nome:'Aula Magna: traqueostomia e cricotireoidostomia',curto:'Traqueo + crico',ciclo:'MAG',fmt:'D',meta:4,terr:'m',rank:7},
+ traq:{nome:'Traqueostomia e cricotireoidostomia',curto:'Traqueo + crico',ciclo:'ALL',fmt:'D',meta:4,terr:'m',rank:7},
  anMem:{nome:'Anatomia: dissecção dos membros',curto:'Anatomia: membros',ciclo:'ALL',fmt:'D',meta:0,terr:'m',rank:9,anat:true},
  anCab:{nome:'Anatomia: dissecção de cabeça e pescoço',curto:'Anatomia: cabeça e pescoço',ciclo:'ALL',fmt:'D',meta:0,terr:'m',rank:9,anat:true},
  anTor:{nome:'Anatomia: dissecção do tórax',curto:'Anatomia: tórax dir.',ciclo:'ALL',fmt:'D',meta:0,terr:'m',rank:9,anat:true},
@@ -70,11 +71,13 @@ const PAPEIS={
   w1:[['usA',1],['pvB',2],['pvC',2],['dvD',3]],w2:[],w3:[['usA',1],['pvB',2],['pvC',2],['dvP',3]],w4:[]},
  MI:{nome:'MMII',desc:'Membro inferior',tipo:'membro',banc:false,unico:false,
   w1:[['usA',1],['pvB',2],['pvC',2],['artJ',3],['dvD',4]],w2:[],w3:[['usA',1],['pvB',2],['pvC',2],['artT',3],['dvP',4]],w4:[]},
+ CAB:{nome:'Cabeça',desc:'Cabeça avulsa',tipo:'cabeca',banc:false,unico:false,
+  w1:[['anCab',1]],w2:[['iotB',1],['iotC',1],['iotI',1]],w3:[['anCab',1]],w4:[['iotB',1],['iotC',1],['iotI',1]]},
  RES:{nome:'Reserva',desc:'Reserva (fora do traçado)',tipo:'outro',banc:false,unico:false,w1:[],w2:[],w3:[],w4:[]},
  FORA:{nome:'Fora do plano',desc:'Não usada no plano',tipo:'outro',banc:false,unico:false,w1:[],w2:[],w3:[],w4:[]}
 };
-const ORDEM_PAPEIS=['T1','T2','T3','T4','CORPO','MS','MI','RES','FORA'];
-const TETO={torso:100,membro:100};
+const ORDEM_PAPEIS=['T1','T2','T3','T4','CORPO','MS','MI','CAB','RES','FORA'];
+const TETO={torso:100,membro:100,cabeca:100};
 /* Tempo médio para tirar do freezer antes da aula (horas), por segmento da peça */
 const DESCONGELAMENTO={'Membro superior':24,'Membro inferior':24,'Cabeça':48,'Torso com cabeça':72,'Torso com membros':72};
 const horasDescong=seg=>DESCONGELAMENTO[seg]??(/^Membro/.test(seg)?24:/^Torso/.test(seg)?72:/Cabe/.test(seg)?48:0);
@@ -116,7 +119,7 @@ function sucessores(papel,sem,s){
 /* desgaste no ano letivo: torsos = linha média + lado mais usado; membros = soma. usos: [{s, sem}] */
 function desgaste(papel,usos){
  const P=PAPEIS[papel];if(!P)return 0;
- if(P.tipo==='membro'||P.tipo==='outro')return usos.reduce((t,u)=>t+(PASSOS[u.s]?.meta||0),0);
+ if(P.tipo!=='torso')return usos.reduce((t,u)=>t+(PASSOS[u.s]?.meta||0),0);
  let m=0,R=0,L=0;
  for(const u of usos){const p=PASSOS[u.s];if(!p)continue;
   if(p.terr==='m')m+=p.meta;else if(+u.sem===2)L+=p.meta;else R+=p.meta}
@@ -147,6 +150,7 @@ function atribuir(pecas){
  for(const p of livres(()=>true)){
   if(p.segmento==='Membro superior')por(p,'MS','automático');
   else if(p.segmento==='Membro inferior')por(p,'MI','automático');
+  else if(p.segmento==='Cabeça')por(p,'CAB','automático');
   else if(p.segmento==='Torso com membros'||p.segmento==='Torso com cabeça')por(p,'RES','automático');
   else por(p,'FORA','automático');
  }

@@ -172,7 +172,10 @@
 <dialog id="dlg">
  <div class="dh"><div><h3 id="ftit">Solicitar aula</h3><p id="fdata"></p></div></div>
  <form id="form" novalidate>
-  <label>Nome do professor<input id="fprof" autocomplete="name" required maxlength="80"></label>
+  <div class="row">
+   <label>Nome do professor<input id="fprof" autocomplete="name" required maxlength="80"></label>
+   <label>WhatsApp <small>(para receber a resposta)</small><input id="ftel" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="(21) 99999-9999"></label>
+  </div>
   <div class="row">
    <label>Ciclo<select id="fciclo"></select></label>
    <label>Turma<input id="fturma" required maxlength="80" placeholder="Ex.: 5º período – Turma B"></label>
@@ -197,13 +200,21 @@
  </form>
 </dialog>
 
-<!-- Diálogo: recusar solicitação -->
-<dialog id="drec">
- <div class="dh"><div><h3>Recusar solicitação</h3><p id="rsub"></p></div></div>
- <form id="rform" novalidate>
-  <label>Motivo da recusa <small>(fica registrado só na aba Aprovações)</small><textarea id="rmot" maxlength="300" placeholder="Ex.: Peça em preparo nesta data. Sugerimos quinta-feira."></textarea></label>
-  <p class="err" id="rerr" role="alert"></p>
-  <div class="acts"><span class="sp"></span><button type="button" class="btn" id="rcan">Cancelar</button><button type="submit" class="btn del" id="rok">Recusar solicitação</button></div>
+<!-- Diálogo: decisão (aprovar / recusar) + devolutiva por WhatsApp -->
+<dialog id="ddec">
+ <div class="dh"><div><h3 id="dtit2">Aprovar solicitação</h3><p id="dsub2"></p></div></div>
+ <form id="dform" novalidate>
+  <div id="dpasso1">
+   <label id="dlab">Observação para o professor <small>(opcional, vai na devolutiva)</small><textarea id="dmsg" maxlength="400"></textarea></label>
+   <p class="sec" style="margin-top:14px">Devolutiva que o professor vai receber</p>
+   <pre class="wa-prev" id="dprev"></pre>
+   <p class="err" id="derr" role="alert"></p>
+   <div class="acts"><span class="sp"></span><button type="button" class="btn" id="dcan">Cancelar</button><button type="submit" class="btn pri" id="dok">Aprovar</button></div>
+  </div>
+  <div id="dpasso2" hidden>
+   <div class="wa-ok"><strong id="dfeito">Decisão registrada.</strong><span id="dwatxt">Agora envie a devolutiva ao professor pelo WhatsApp: a conversa abre com a mensagem pronta, é só tocar em enviar.</span></div>
+   <div class="acts"><span class="sp"></span><button type="button" class="btn" id="dfim">Fechar</button><a class="btn wa" id="dwa" target="_blank" rel="noopener">Enviar no WhatsApp</a></div>
+  </div>
  </form>
 </dialog>
 
