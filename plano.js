@@ -74,6 +74,19 @@ const PAPEIS={
 };
 const ORDEM_PAPEIS=['T1','T2','T3','T4','CORPO','MS','MI','RES','FORA'];
 const TETO={torso:100,membro:100};
+/* Tempo médio para tirar do freezer antes da aula (horas), por segmento da peça */
+const DESCONGELAMENTO={'Membro superior':24,'Membro inferior':24,'Cabeça':48,'Torso com cabeça':72,'Torso com membros':72};
+const horasDescong=seg=>DESCONGELAMENTO[seg]??(/^Membro/.test(seg)?24:/^Torso/.test(seg)?72:/Cabe/.test(seg)?48:0);
+/* dias (AAAA-MM-DD) em que as peças de uma aula ficam descongelando, antes do dia da aula */
+function diasDescongelando(data,inicio,segmentos){
+ const h=Math.max(0,...segmentos.map(horasDescong));if(!h)return{h:0,dias:[]};
+ const [y,m,d]=data.split('-').map(Number),[hh,mm]=(inicio||'08:00').split(':').map(Number);
+ const aula=new Date(y,m-1,d,hh||0,mm||0),ini=new Date(aula.getTime()-h*3600e3);
+ const dias=[],cur=new Date(ini.getFullYear(),ini.getMonth(),ini.getDate()),fim=new Date(y,m-1,d);
+ const p=n=>String(n).padStart(2,'0');
+ while(cur<fim){dias.push(cur.getFullYear()+'-'+p(cur.getMonth()+1)+'-'+p(cur.getDate()));cur.setDate(cur.getDate()+1)}
+ return{h,dias};
+}
 
 const letraDe=w=>(JANELAS.find(j=>j.id===w)||{}).letra;
 /* trilhas da peça numa janela: bancada (se houver) + traçado próprio */
@@ -149,5 +162,5 @@ function atribuir(pecas){
  return{papeis:res,avisos};
 }
 
-g.PLANO={CICLOS,ETAPAS,JANELAS,PASSOS,BANC,PAPEIS,ORDEM_PAPEIS,TETO,trilhas,passosDoPapel,temPasso,antecessores,sucessores,desgaste,ideal,janelaDe,atribuir};
+g.PLANO={DESCONGELAMENTO,horasDescong,diasDescongelando,CICLOS,ETAPAS,JANELAS,PASSOS,BANC,PAPEIS,ORDEM_PAPEIS,TETO,trilhas,passosDoPapel,temPasso,antecessores,sucessores,desgaste,ideal,janelaDe,atribuir};
 })(typeof window!=='undefined'?window:globalThis);

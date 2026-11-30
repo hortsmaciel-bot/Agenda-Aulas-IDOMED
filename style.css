@@ -349,3 +349,12 @@ input:focus,select:focus,textarea:focus{border-color:var(--teal);outline:none;bo
 .ttl .btn{margin-left:auto}
 .desg{min-width:120px}
 @media(max-width:600px){.pla{padding:20px}.jan{grid-template-columns:1fr}}
+
+/* Peças em descongelamento (dias antes de uma aula aprovada) */
+.grid .descg{background:repeating-linear-gradient(135deg,#eaf3fa 0 8px,#f5f9fc 8px 16px)}
+:root[data-theme=dark] .grid .descg{background:repeating-linear-gradient(135deg,#10222d 0 8px,#0d1c24 8px 16px)}
+.dg{display:flex;align-items:center;gap:4px;font-size:11.5px;font-weight:600;color:#3f7fb0;white-space:nowrap;overflow:hidden}
+.dg svg{flex:none}.dg span{overflow:hidden;text-overflow:ellipsis}
+.bloq.desc-msg{background:#eef5fb;border-color:#c9dcec}.bloq.desc-msg strong{color:#3f7fb0}
+:root[data-theme=dark] .bloq.desc-msg{background:#10222d;border-color:#21384a}
+@media(max-width:600px){.dg{display:none}}

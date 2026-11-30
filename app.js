@@ -51,8 +51,20 @@ const MSG_SEG='Converse previamente com a coordenação para a aprovação do ag
 const temJanelas=()=>PL.JANELAS.some(j=>janelas[j.id]?.ini&&janelas[j.id]?.fim);
 const janelaDe=k=>PL.janelaDe(k,janelas);
 /* bloqueio do dia: feriado (fechado) > fora das janelas (fechado para professores) > segunda-feira (sob consulta) */
+/* Descongelamento: aulas APROVADAS bloqueiam os dias anteriores em que as peças estão saindo do freezer */
+let mapaDesc=null;
+function descongelando(k){
+ if(!mapaDesc){mapaDesc={};
+  for(const a of aulas){if(status(a)!=='aprovada')continue;
+   const segs=a.pecas.map(q=>q.segmento||pecas.find(p=>p.id===q.id)?.segmento||'');
+   const r=PL.diasDescongelando(a.data,a.inicio,segs);
+   for(const d of r.dias)(mapaDesc[d]=mapaDesc[d]||[]).push({aula:a,h:r.h})}}
+ return mapaDesc[k]||null;
+}
+const descTxt=l=>l.map(({aula,h})=>`peças da aula de ${cap(fmtDia.format(fromIso(aula.data)))} às ${aula.inicio} (${aula.pratica}), ${h} h antes`).join('; ');
 function bloqueio(k){
  const fe=feriado(k);if(fe)return{...fe,tipoB:'fer'};
+ const dg=descongelando(k);if(dg)return{nome:'Peças em descongelamento',tipo:'Descongelamento',tipoB:'desc',lista:dg};
  if(!janelaDe(k))return{nome:'Fora das janelas de descongelamento',tipo:'Sem janela',tipoB:'fora'};
  if(fromIso(k).getDay()===1)return{nome:'Agendamento sob consulta',tipo:'Segunda-feira',tipoB:'con'};
  return null;
@@ -79,6 +91,7 @@ const pecaLivre=(p,d)=>p.situacao==='disponivel'&&!p.bloqueios.some(b=>b.ini<=d&
 
 /* ---------- Plano: papéis, usos e avisos ---------- */
 function recalcPapeis(){
+ mapaDesc=null;
  const hist={};
  for(const a of [...aulas].sort((x,y)=>x.data.localeCompare(y.data)))if(status(a)!=='recusada')for(const q of a.pecas)if(q.papel&&PL.PAPEIS[q.papel]?.unico)hist[q.id]=q.papel;
  const r=PL.atribuir(pecas.map(p=>({id:p.id,codigo:p.codigo,segmento:p.segmento,sexo:p.sexo,papelFixo:p.papel,papelHist:hist[p.id]})));
@@ -107,10 +120,13 @@ function sugestao(s,w,data,ignorar){
  if(P.reveza){const out=[];for(const pa of ['MS','MI']){const c=lst.filter(p=>papelDe(p.id)===pa&&!usosDe(p.id,ignorar).some(u=>u.s===s));if(c[0])out.push(c[0])}lst=out}
  return lst.map(p=>p.id);
 }
-function avisosPara(data,s,ids,ignorar){
+function avisosPara(data,s,ids,ignorar,hIni){
  const av=[],w=janelaDe(data),P=PL.PASSOS[s];if(!P)return av;
  if(!w)av.push('A data está fora das janelas de descongelamento.');
  if(P.especial==='dia1'&&janelas.w1?.ini&&data!==janelas.w1.ini)av.push(`A Aula Inaugural é prevista para o 1º dia da Janela A do 1º semestre (${ddmm(janelas.w1.ini)}).`);
+ {const segs=ids.map(id=>pecas.find(p=>p.id===id)?.segmento||'');const r=PL.diasDescongelando(data,hIni||'08:00',segs);
+  const choque=aulas.filter(a=>a.id!==ignorar&&status(a)!=='recusada'&&r.dias.includes(a.data));
+  if(choque.length)av.push(`As peças desta aula precisam sair do freezer ${r.h} h antes (desde ${ddmm(r.dias[0])}), e esse período coincide com: ${choque.map(a=>`${a.pratica} em ${ddmm(a.data)}`).join('; ')}.`)}
  if(P.especial==='ultimo'&&janelas.w4?.fim&&data!==janelas.w4.fim)av.push(`Traqueostomia e cricotireoidostomia são previstas para o último dia do ano letivo (${ddmm(janelas.w4.fim)}).`);
  for(const id of ids){
   const p=pecas.find(x=>x.id===id);if(!p)continue;const pa=papelDe(id),cod=`${p.codigo} (${PL.PAPEIS[pa].nome})`;
@@ -171,7 +187,7 @@ $('trocar').addEventListener('click',()=>{desassinar();uni=null;$('agenda').hidd
 function desassinar(){clearInterval(poll);poll=null}
 
 /* ---------- Leitura do banco (Supabase) ---------- */
-const msgErro=e=>{const m=e?.message||'';if(e?.code==='23505'||/uma_por_dia/.test(m))return'Esta data já tem uma prática agendada. Escolha outra data.';if(/row-level security|permission denied/i.test(m))return'Sem permissão: entre novamente pelo link da coordenação.';if(/Failed to fetch|NetworkError/i.test(m))return'Sem conexão com o servidor. Verifique a internet e tente de novo.';return m||'Não foi possível concluir agora. Tente de novo.'};
+const msgErro=e=>{const m=e?.message||'';if(e?.code==='23505'||/uma_por_dia/.test(m))return'Esta data já tem uma prática agendada. Escolha outra data.';if(/permission denied for (table|function|schema)/i.test(m))return'O banco recusou o acesso ('+m+'). Rode no Supabase o arquivo banco/correcao-acesso-coordenacao.sql.';if(/row-level security/i.test(m))return'Sem permissão para esta ação: entre pelo link da coordenação.';if(/Failed to fetch|NetworkError/i.test(m))return'Sem conexão com o servidor. Verifique a internet e tente de novo.';return m||'Não foi possível concluir agora. Tente de novo.'};
 function assinar(){
  desassinar();
  $('aviso').textContent='Carregando agenda…';
@@ -247,9 +263,9 @@ function renderCal(){
   const k=iso(d),lst=doDia(k).filter(a=>status(a)!=='recusada'),out=d.getMonth()!==ver.getMonth(),bl=bloqueio(k);
   if(i===35&&out)break;
   const oc=bl?.tipoB==='fer'?null:ocupacaoDia(k),ij=inicioJanela(k);
-  const cls=[out?'out':'',k===hojeIso?'hoje':'',k===sel?'sel':'',bl?'b-'+bl.tipoB:'',bl?.tipoB==='fer'?'fer':'',bl?.tipoB==='con'?'con':'',bl?.tipoB==='fora'&&!oc?'fora':'',oc?(oc.st==='aprovada'?'res-ok':'res-pend'):''].join(' ');
+  const cls=[out?'out':'',k===hojeIso?'hoje':'',k===sel?'sel':'',bl?'b-'+bl.tipoB:'',bl?.tipoB==='fer'?'fer':'',bl?.tipoB==='con'?'con':'',bl?.tipoB==='fora'&&!oc?'fora':'',bl?.tipoB==='desc'&&!oc?'descg':'',oc?(oc.st==='aprovada'?'res-ok':'res-pend'):''].join(' ');
   let corpo=ij?`<span class="dsc">${SNOW}Desc. ${ij.desc}</span>`:'';
-  corpo+=bl?.tipoB==='fer'?`<span class="fn">${esc(bl.nome)}</span>`:(bl?.tipoB==='con'&&!oc?'<span class="cn">Sob consulta</span>':'');
+  corpo+=bl?.tipoB==='fer'?`<span class="fn">${esc(bl.nome)}</span>`:bl?.tipoB==='desc'&&!oc?`<span class="dg" title="Peças em descongelamento">${SNOW}<span>Descong.</span></span>`:(bl?.tipoB==='con'&&!oc?'<span class="cn">Sob consulta</span>':'');
   if(oc){const a=oc.aulas.find(x=>status(x)===oc.st)||oc.aulas[0];corpo+=`<span class="rl s-${oc.st}">${ICO[oc.st]}<span>${ROTD[oc.st]}</span></span><span class="ct">${esc(a.inicio)} · ${esc(a.pratica)}</span>`}
   const lab=cap(fmtDia.format(d))+(bl?', '+bl.nome:'')+(oc?', '+(oc.st==='aprovada'?'data reservada':'data em avaliação pela coordenação'):'');
   h+=`<button data-d="${k}" class="${cls}" aria-label="${esc(lab)}"><span class="n">${d.getDate()}</span>${corpo}${lst.length?`<span class="dots">${[...new Set(lst.map(status))].map(st=>`<i class="s-${st}"></i>`).join('')}</span>`:(bl&&bl.tipoB!=='fora'?'<span class="dot"></span>':'')}</button>`;
@@ -263,6 +279,7 @@ function renderDia(){
  $('dsub').textContent=bl?.tipoB==='fer'?'Agendamento bloqueado neste dia':lst.length?`${lst.length} aula${lst.length>1?'s':''} neste dia`:'Nenhuma aula neste dia';
  const c=$('dcorpo');const oc=bl?.tipoB==='fer'?null:ocupacaoDia(sel);
  c.innerHTML=bl?.tipoB==='fer'?`<div class="bloq"><strong>${esc(bl.nome)}</strong><span>Não é possível agendar aulas em feriados e pontos facultativos. Escolha outra data.</span></div>`
+  :bl?.tipoB==='desc'&&!oc?`<div class="bloq desc-msg"><strong>${SNOW} Peças em descongelamento</strong><span>Neste dia as peças estão saindo do freezer para a próxima prática (${esc(descTxt(bl.lista))}). ${dono?'Como coordenação, você pode registrar a aula mesmo assim.':'Não é possível agendar nesta data: escolha outra.'}</span></div>`
   :bl?.tipoB==='fora'&&!oc?`<div class="bloq con-msg"><strong>Fora das janelas de descongelamento</strong><span>${temJanelas()?'As peças só ficam disponíveis dentro das janelas definidas pela coordenação.':'A coordenação ainda não abriu as janelas de descongelamento deste ano.'}${dono?' Como coordenação, você pode registrar a aula mesmo assim.':''}</span></div>`
   :bl?.tipoB==='con'&&!oc?`<div class="bloq con-msg"><strong>Segunda-feira: agendamento sob consulta</strong><span>${MSG_SEG}${dono?' Como coordenação, você pode registrar a aula mesmo assim.':''}</span></div>`:'';
  if(oc)c.innerHTML+=`<div class="bloq res-msg s-${oc.st}"><strong>${ICO[oc.st]}${oc.st==='aprovada'?'Data reservada':'Data em avaliação pela coordenação'}</strong><span>Já existe uma prática agendada neste dia. É possível apenas uma prática por dia${dono?'.':': escolha outra data.'}</span></div>`;
@@ -270,7 +287,7 @@ function renderDia(){
   return`<li><button class="item" data-id="${esc(a.id)}"><span class="hr">${esc(a.inicio)}<small>até ${esc(a.fim)}</small></span><span><strong>${esc(a.pratica)}</strong><span class="m">${[a.professor,PL.CICLOS[a.ciclo]||a.ciclo,a.turma].filter(Boolean).map(esc).join(' · ')}</span>${a.pecas.length?`<span class="pcs">${a.pecas.map(q=>`<span title="${esc(q.segmento)}">${esc(q.codigo)}</span>`).join('')}</span>`:''}<span style="display:block;margin-top:8px">${badge(st)}</span></span></button></li>`}).join('')+'</ul>');
  else if(!bl)c.insertAdjacentHTML('beforeend','<p class="vazio">Dia livre para agendamento.</p>');
  $('nova').hidden=somenteLeitura;$('nova').disabled=!podeSolicitar(sel);
- $('nova').textContent=oc?(oc.st==='aprovada'?'Data já reservada':'Data em avaliação'):bl?.tipoB==='fer'?'Agendamento bloqueado':bl?.tipoB==='fora'?(dono?'Registrar aula (coordenação)':'Fora das janelas'):bl?.tipoB==='con'?(dono?'Registrar aula (coordenação)':'Agendamento sob consulta'):(dono?'Registrar aula neste dia':'Solicitar aula neste dia');
+ $('nova').textContent=oc?(oc.st==='aprovada'?'Data já reservada':'Data em avaliação'):bl?.tipoB==='fer'?'Agendamento bloqueado':bl?.tipoB==='desc'?(dono?'Registrar aula (coordenação)':'Peças em descongelamento'):bl?.tipoB==='fora'?(dono?'Registrar aula (coordenação)':'Fora das janelas'):bl?.tipoB==='con'?(dono?'Registrar aula (coordenação)':'Agendamento sob consulta'):(dono?'Registrar aula neste dia':'Solicitar aula neste dia');
  const base=iso(new Date(ver.getFullYear(),ver.getMonth(),1));
  const todos=[...Object.entries(feriadosDo(ver.getFullYear())),...Object.entries(feriadosDo(ver.getFullYear()+1))].filter(([k])=>k>=base).sort().slice(0,5);
  $('lprof').hidden=!(dono&&!modoProf);$('lprofurl').textContent=LINK_PROF;
@@ -283,6 +300,7 @@ $('grid').addEventListener('click',e=>{const b=e.target.closest('button[data-d]'
  if(bl?.tipoB==='fer')toast(bl.nome+': agendamento bloqueado.');
  else if(oc)toast(msgOcupada(oc));
  else if(!dono&&d<hojeIso)toast('Esta data já passou.');
+ else if(bl?.tipoB==='desc'&&!dono)toast('Peças em descongelamento para a próxima prática: não é possível agendar nesta data.');
  else if(bl?.tipoB==='fora'&&!dono)toast(msgFora());
  else if(bl?.tipoB==='con'&&!dono)toast('Segunda-feira: '+MSG_SEG);
  else if(!somenteLeitura)abrir()});
@@ -298,7 +316,7 @@ document.addEventListener('keydown',e=>{if(view!=='cal'||$('agenda').hidden||doc
 opts($('fciclo'),[['','Selecione o ciclo'],...Object.entries(PL.CICLOS)]);$('fciclo').options[0].disabled=true;
 function abrir(id){
  const a=id?aulas.find(x=>x.id===id):null;
- if(!a&&!podeSolicitar(sel)){const bl=bloqueio(sel),oc=ocupacaoDia(sel);toast(oc?msgOcupada(oc):bl?.tipoB==='fora'?msgFora():bl?.tipoB==='con'?'Segunda-feira: '+MSG_SEG:bl?bl.nome+': agendamento bloqueado.':'Você está em modo de visualização.');return}
+ if(!a&&!podeSolicitar(sel)){const bl=bloqueio(sel),oc=ocupacaoDia(sel);toast(oc?msgOcupada(oc):bl?.tipoB==='desc'?'Peças em descongelamento para a próxima prática: não é possível agendar nesta data.':bl?.tipoB==='fora'?msgFora():bl?.tipoB==='con'?'Segunda-feira: '+MSG_SEG:bl?bl.nome+': agendamento bloqueado.':'Você está em modo de visualização.');return}
  editId=id||null;fAnt=a;delArmado=false;fData=a?a.data:sel;fLer=!!a&&!dono;
  $('ftit').textContent=a?(dono?'Solicitação de aula':'Aula agendada'):(dono?'Registrar aula':'Solicitar aula');
  const J=PL.JANELAS.find(j=>j.id===janelaDe(fData));
@@ -350,10 +368,11 @@ function contar(){const n=fSel.size;$('fpcount').textContent=n?`${n} selecionada
 function renderAvisos(){
  const s=$('fpasso').value,box=$('favs');
  if(!s||fLer){box.hidden=true;return}
- const av=avisosPara(fData,s,[...fSel],editId);
+ const av=avisosPara(fData,s,[...fSel],editId,$('fini').value);
  box.hidden=false;box.className='avs'+(av.length?'':' ok');
  box.innerHTML=av.length?`<strong>Atenção: esta solicitação foge do plano</strong><ul>${av.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><p style="margin:8px 0 0;color:var(--mute);font-size:12.5px">Você ainda pode enviar: a coordenação verá estes avisos antes de aprovar.</p>`:`<strong>${ICO.aprovada} Dentro do plano: ordem do traçado e desgaste conferidos.</strong>`;
 }
+$('fini').addEventListener('change',()=>{if($('dlg').open)renderAvisos()});
 $('fciclo').addEventListener('change',()=>{$('fpasso').value='';$('fpasso').dataset.v='';fToque=false;renderForm()});
 $('fpasso').addEventListener('change',()=>{fToque=false;$('fpasso').dataset.v=$('fpasso').value;renderForm();$('ferr').textContent=''});
 $('fplist').addEventListener('change',e=>{const i=e.target;if(i.type!=='checkbox')return;fToque=true;
@@ -369,7 +388,7 @@ $('form').addEventListener('submit',async e=>{
  {const oc=ocupacaoDia(fData,editId);if(oc){$('ferr').textContent=msgOcupada(oc);return}}
  if(!fAnt&&!podeSolicitar(fData)){$('ferr').textContent='Esta data está bloqueada para agendamento.';return}
  const agora=new Date().toISOString(),w=janelaDe(fData);
- const avisos=avisosPara(fData,v.passo,[...fSel],editId);
+ const avisos=avisosPara(fData,v.passo,[...fSel],editId,v.inicio);
  const pcs=[...fSel].map(id=>{const p=pecas.find(x=>x.id===id);return{id,codigo:p?.codigo||'',segmento:p?.segmento||'',papel:papelDe(id)}});
  ls.set('idomed-prof',v.professor);ls.set('idomed-ciclo',v.ciclo);ls.set('idomed-turma',v.turma);
  $('fok').disabled=true;
@@ -406,7 +425,7 @@ function renderAprov(){
   const outros=aulas.filter(o=>o.id!==a.id&&o.data===a.data&&status(o)!=='recusada');
   const cAp=outros.filter(o=>status(o)==='aprovada'),cPe=outros.filter(o=>status(o)==='pendente');
   const desc=o=>`${esc(o.pratica)} (${esc(o.inicio)}–${esc(o.fim)}, ${esc(o.professor)})`;
-  const av=a.passo&&st!=='recusada'?avisosPara(a.data,a.passo,a.pecas.map(q=>q.id),a.id):[];
+  const av=a.passo&&st!=='recusada'?avisosPara(a.data,a.passo,a.pecas.map(q=>q.id),a.id,a.inicio):[];
   const bloqApr=aFiltro==='pendente'&&cAp.length>0;
   const pcs=a.pecas.map(q=>{const p=pecas.find(x=>x.id===q.id);const pa=papelDe(q.id);const ant=antesDe(q.id,a.data,a.id);const des=p&&a.passo?`${PL.desgaste(pa,ant)}→${PL.desgaste(pa,[...ant,{s:a.passo,w:a.janela||janelaDe(a.data)||'w1'}])}%`:'';
    return`<span title="${esc(q.segmento)}">${esc(q.codigo)} · ${esc(PL.PAPEIS[pa]?.nome||'')}${des?' · '+des:''}</span>`}).join('');
@@ -660,7 +679,7 @@ $('lform').addEventListener('submit',async e=>{e.preventDefault();
 });
 async function entrouCoord(){
  const r=await sb.rpc('eh_coordenador');
- if(r.error||!r.data){await sb.auth.signOut();mostrarLogin('entrar',r.error?msgErro(r.error):'Este e-mail não tem acesso de coordenação.');return}
+ if(r.error||!r.data){const em=(await sb.auth.getUser()).data?.user?.email||'';await sb.auth.signOut();mostrarLogin('entrar',r.error?msgErro(r.error):`O login funcionou, mas o e-mail ${em} não está na lista da coordenação deste banco. No Supabase, rode: insert into public.coordenadores (email) values ('${em.trim().toLowerCase()}');`);return}
  dono=admin=true;$('lcard').hidden=true;$('scard').hidden=false;$('eadm').hidden=false;$('sair').hidden=false;modoTexto();
  await carregarUnidades();
 }
