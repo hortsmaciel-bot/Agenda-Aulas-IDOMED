@@ -78,7 +78,7 @@
     <div class="tabs" role="tablist" aria-label="Seções" id="tabs">
      <button id="tcal" class="on" role="tab" aria-selected="true">Calendário</button>
      <button id="tapr" role="tab" aria-selected="false" hidden>Aprovações<span class="cnt" id="tcnt" hidden></span></button>
-     <button id="tpla" role="tab" aria-selected="false" hidden>Plano do semestre</button>
+     <button id="tpla" role="tab" aria-selected="false" hidden>Plano do ano</button>
      <button id="tpec" role="tab" aria-selected="false" hidden>Peças da unidade</button>
     </div>
    </div>
@@ -99,8 +99,6 @@
     <span><i style="background:var(--teal)"></i>Hoje</span>
     <span style="color:var(--ok)"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3.2L13 5"/></svg>Data reservada (aula aprovada)</span>
     <span style="color:var(--pend)"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.6"/></svg>Data em avaliação pela coordenação</span>
-    <span style="color:#3f7fb0"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 1.5v13M2.4 4.8l11.2 6.4M2.4 11.2l11.2-6.4M6.3 2.6L8 4.2l1.7-1.6M6.3 13.4L8 11.8l1.7 1.6"/></svg>Início de janela (descongelamento)</span>
-    <span><i style="background:repeating-linear-gradient(45deg,transparent 0 3px,var(--mute) 3px 4px);border:1px solid var(--line)"></i>Fora das janelas: sem agendamento</span>
     <span><i style="background:var(--goldbg);border:1px solid var(--gold)"></i>Feriado: bloqueado</span>
     <span><i style="background:repeating-linear-gradient(135deg,transparent 0 3px,var(--mute) 3px 4px);border:1px solid var(--line)"></i>Segunda-feira: sob consulta</span>
     <span><i style="background:repeating-linear-gradient(135deg,#cfe2f1 0 3px,#f5f9fc 3px 6px);border:1px solid #c9dcec"></i>Peças em descongelamento: sem agendamento</span>
@@ -133,13 +131,8 @@
  <main class="wrap" id="vpla" hidden>
   <section class="card pla">
    <div>
-    <h2>Plano do semestre</h2>
+    <div class="ttl"><h2>Plano do ano letivo</h2><select id="pano" aria-label="Ano letivo" style="margin-left:auto;min-width:180px"></select></div>
     <p class="sub">Práticas selecionadas e traçado das peças (síntese ITC × IDOMED), ajustados às peças desta unidade. Tudo aqui vale na hora para as solicitações dos professores.</p>
-   </div>
-   <div>
-    <div class="ttl"><div><h3>Janelas de descongelamento</h3><p class="sub">Os professores só conseguem solicitar aulas dentro destas datas.</p></div><button class="btn pri" id="jsalvar">Salvar janelas</button></div>
-    <div class="jan" id="jan"></div>
-    <p class="err" id="jerr" role="alert"></p>
    </div>
    <div>
     <h3>Peças no plano</h3>
@@ -149,8 +142,8 @@
    </div>
    <div>
     <h3>Traçado das peças</h3>
-    <p class="sub">Do menos para o mais invasivo em cada janela. A barra compara o desgaste real (aulas aprovadas) com a meta do protocolo ao fim da janela.</p>
-    <div class="leg2"><span><i class="lh"></i>Hands-on</span><span><i style="background:var(--paper)"></i>Demonstração</span><span><i style="background:var(--pendbg);border-color:var(--pend)"></i>Solicitada</span><span><i style="background:var(--okbg);border-color:var(--ok)"></i>Aprovada</span><span><i style="background:var(--gold);width:3px"></i>Meta ao fim da janela</span></div>
+    <p class="sub">Em cada semestre, do menos para o mais invasivo (1º semestre: lado direito; 2º semestre: lado esquerdo). A barra compara o desgaste real (aulas aprovadas) com a meta do protocolo ao fim do semestre.</p>
+    <div class="leg2"><span><i class="lh"></i>Hands-on</span><span><i style="background:var(--paper)"></i>Demonstração</span><span><i style="background:var(--pendbg);border-color:var(--pend)"></i>Solicitada</span><span><i style="background:var(--okbg);border-color:var(--ok)"></i>Aprovada</span><span><i style="background:var(--gold);width:3px"></i>Meta ao fim do semestre</span></div>
     <div class="scroll" style="margin-top:12px"><table class="trc" id="trc"></table></div>
    </div>
   </section>

@@ -3,20 +3,18 @@
 (function(g){
 'use strict';
 
-const CICLOS={BAS:'Básico',CLI:'Clínico',INT:'Internato',MAG:'Aula Inaugural / Aula Magna'};
-const ETAPAS={0:'Abertura',1:'Ultrassom',2:'Não invasivos',3:'Membros invasivos',4:'Punções cavitárias',5:'Vias aéreas e acessos',6:'Pericardiocentese',7:'Cirúrgico',9:'Anatomia'};
+const CICLOS={BAS:'Básico',CLI:'Clínico',INT:'Internato',MAG:'Aula Magna'};
+const ETAPAS={1:'Ultrassom',2:'Não invasivos',3:'Membros invasivos',4:'Punções cavitárias',5:'Intubação e acessos',6:'Pericardiocentese',7:'Cirúrgico',9:'Anatomia'};
 
-/* Janelas de descongelamento: 1º semestre usa o lado direito; 2º, o lado esquerdo */
-const JANELAS=[
- {id:'w1',sem:1,letra:'A',lado:'R',desc:1,nome:'1º semestre · Janela A'},
- {id:'w2',sem:1,letra:'B',lado:'R',desc:2,nome:'1º semestre · Janela B'},
- {id:'w3',sem:2,letra:'A',lado:'L',desc:3,nome:'2º semestre · Janela A'},
- {id:'w4',sem:2,letra:'B',lado:'L',desc:4,nome:'2º semestre · Janela B'}];
+/* Semestres do ano letivo: o 1º usa o lado direito das peças; o 2º, o lado esquerdo.
+   Dentro de cada semestre o traçado segue as duas fases da síntese (A, depois B), do menos para o mais invasivo. */
+const SEMESTRES=[{id:1,nome:'1º semestre',lado:'R',fases:['w1','w2']},{id:2,nome:'2º semestre',lado:'L',fases:['w3','w4']}];
+const semestreDe=data=>{const y=+data.slice(0,4),m=+data.slice(5,7),sem=m<=6?1:2;return{ano:y,sem,chave:y+'-'+sem}};
 
 /* Cada "passo" é uma aula do traçado (um chip da síntese B).
    meta = desgaste do protocolo; terr = território nos torsos (m = linha média, l = lado); rank = etapa de invasividade */
 const PASSOS={
- inaug:{nome:'Aula Inaugural: toracocentese e colecistectomia por VLP',curto:'Inaugural (dia 1)',ciclo:'MAG',fmt:'D',meta:8,terr:'l',rank:0,especial:'dia1'},
+ inaug:{nome:'Toracocentese e colecistectomia por videolaparoscopia',curto:'Tóraco + colecistectomia VLP',ciclo:'MAG',fmt:'D',meta:8,terr:'l',rank:4},
  usA:{nome:'Anestesia guiada por ultrassom',curto:'US anestesia',ciclo:'CLI',fmt:'H',meta:4,terr:'l',rank:1},
  fastC:{nome:'Ultrassonografia FAST',curto:'FAST Clín',ciclo:'CLI',fmt:'D',meta:4,terr:'m',rank:1},
  fastI:{nome:'Ultrassonografia FAST',curto:'FAST Int',ciclo:'INT',fmt:'D',meta:4,terr:'m',rank:1},
@@ -37,13 +35,16 @@ const PASSOS={
  ptB:{nome:'Paracentese e toracocentese',curto:'Dissecação punções',ciclo:'BAS',fmt:'D',meta:8,terr:'l',rank:4},
  ptC:{nome:'Paracentese e toracocentese',curto:'CC punções',ciclo:'CLI',fmt:'D',meta:8,terr:'l',rank:4},
  ptI:{nome:'Paracentese e toracocentese',curto:'Para + tóraco Int',ciclo:'INT',fmt:'H',meta:8,terr:'l',rank:4},
- vaB:{nome:'Vias aéreas, acesso venoso central e punção venosa central',curto:'Bases VA + AVC + PVC',ciclo:'BAS',fmt:'D',meta:12,terr:'l',rank:5},
- vaC:{nome:'Vias aéreas e acesso venoso central',curto:'VA + AVC Clín',ciclo:'CLI',fmt:'H',meta:12,terr:'l',rank:5},
- vaI:{nome:'Vias aéreas, acesso venoso central e punção venosa central',curto:'VA + AVC + PVC Int',ciclo:'INT',fmt:'H',meta:12,terr:'l',rank:5},
+ iotB:{nome:'Intubação orotraqueal',curto:'Bases IOT',ciclo:'BAS',fmt:'D',meta:4,terr:'l',rank:5},
+ iotC:{nome:'Intubação orotraqueal',curto:'IOT Clín',ciclo:'CLI',fmt:'H',meta:4,terr:'l',rank:5},
+ iotI:{nome:'Intubação orotraqueal',curto:'IOT Int',ciclo:'INT',fmt:'H',meta:4,terr:'l',rank:5},
+ avcB:{nome:'Acesso venoso central e punção venosa central',curto:'Bases AVC + PVC',ciclo:'BAS',fmt:'D',meta:8,terr:'l',rank:5},
+ avcC:{nome:'Acesso venoso central',curto:'AVC Clín',ciclo:'CLI',fmt:'H',meta:8,terr:'l',rank:5},
+ avcI:{nome:'Acesso venoso central e punção venosa central',curto:'AVC + PVC Int',ciclo:'INT',fmt:'H',meta:8,terr:'l',rank:5},
  tiM:{nome:'Aula Magna: prática de terapia intensiva',curto:'Magna TI',ciclo:'MAG',fmt:'D',meta:8,terr:'l',rank:5},
  perM:{nome:'Aula Magna: pericardiocentese',curto:'Pericárdio Magna',ciclo:'MAG',fmt:'D',meta:4,terr:'l',rank:6},
  perI:{nome:'Pericardiocentese',curto:'Pericárdio Int',ciclo:'INT',fmt:'H',meta:8,terr:'l',rank:6},
- traq:{nome:'Aula Magna: traqueostomia e cricotireoidostomia',curto:'Traqueo + crico (último dia)',ciclo:'MAG',fmt:'D',meta:4,terr:'m',rank:7,especial:'ultimo'},
+ traq:{nome:'Aula Magna: traqueostomia e cricotireoidostomia',curto:'Traqueo + crico',ciclo:'MAG',fmt:'D',meta:4,terr:'m',rank:7},
  anMem:{nome:'Anatomia: dissecção dos membros',curto:'Anatomia: membros',ciclo:'ALL',fmt:'D',meta:0,terr:'m',rank:9,anat:true},
  anCab:{nome:'Anatomia: dissecção de cabeça e pescoço',curto:'Anatomia: cabeça e pescoço',ciclo:'ALL',fmt:'D',meta:0,terr:'m',rank:9,anat:true},
  anTor:{nome:'Anatomia: dissecção do tórax',curto:'Anatomia: tórax dir.',ciclo:'ALL',fmt:'D',meta:0,terr:'m',rank:9,anat:true},
@@ -51,20 +52,20 @@ const PASSOS={
 };
 
 /* Bancadas hands-on: as mesmas aulas para T1 a T4 (todas as peças ao mesmo tempo) */
-const BANC={A:[['usA',1],['sngC',2],['sngI',3],['catC',4]],B:[['ptI',1],['vaC',2],['vaI',3]]};
+const BANC={A:[['usA',1],['sngC',2],['sngI',3],['catC',4]],B:[['ptI',1],['iotC',2],['avcC',3],['iotI',4],['avcI',5]]};
 
 /* Papéis das peças no plano e o traçado próprio de cada um em cada janela ([passo, posição]) */
 const PAPEIS={
  T1:{nome:'T1',desc:'Torso 1 (masculino)',tipo:'torso',sexo:'Masculino',banc:true,unico:true,
-  w1:[['inaug',0],['uroB',1],['uroC',2],['uroI',3]],w2:[],w3:[['uroC',1],['uroI',2]],w4:[]},
+  w1:[['uroB',1],['uroC',2],['uroI',3],['inaug',4]],w2:[],w3:[['uroC',1],['uroI',2]],w4:[]},
  T2:{nome:'T2',desc:'Torso 2 (masculino)',tipo:'torso',sexo:'Masculino',banc:true,unico:true,
   w1:[['fastC',1],['uroC',2],['uroI',3]],w2:[['tiM',1]],w3:[['uroB',1],['uroC',2],['uroI',3]],w4:[]},
  T3:{nome:'T3',desc:'Torso 3 (feminino)',tipo:'torso',sexo:'Feminino',banc:true,unico:true,
-  w1:[['sngB',1],['catB',2]],w2:[['ptB',1],['vaB',2]],w3:[['sngB',1]],w4:[]},
+  w1:[['sngB',1],['catB',2]],w2:[['ptB',1],['iotB',2],['avcB',3]],w3:[['sngB',1]],w4:[]},
  T4:{nome:'T4',desc:'Torso 4 (feminino)',tipo:'torso',sexo:'Feminino',banc:true,unico:true,
   w1:[['fastI',1]],w2:[['ptC',1],['perM',2],['perI',3]],w3:[['catB',1]],w4:[['traq',1]]},
  CORPO:{nome:'Corpo',desc:'Corpo completo (hemicorpo dissecado)',tipo:'torso',banc:false,unico:true,
-  w1:[['anMem',1]],w2:[['anCab',1]],w3:[['fastC',1],['fastI',2],['anTor',3]],w4:[['ptB',1],['ptC',1],['vaB',2],['tiM',3],['perM',4],['perI',5],['anAbd',6]]},
+  w1:[['anMem',1]],w2:[['anCab',1]],w3:[['fastC',1],['fastI',2],['anTor',3]],w4:[['ptB',1],['ptC',1],['iotB',2],['avcB',3],['tiM',4],['perM',5],['perI',6],['anAbd',7]]},
  MS:{nome:'MMSS',desc:'Membro superior',tipo:'membro',banc:false,unico:false,
   w1:[['usA',1],['pvB',2],['pvC',2],['dvD',3]],w2:[],w3:[['usA',1],['pvB',2],['pvC',2],['dvP',3]],w4:[]},
  MI:{nome:'MMII',desc:'Membro inferior',tipo:'membro',banc:false,unico:false,
@@ -88,51 +89,44 @@ function diasDescongelando(data,inicio,segmentos){
  return{h,dias};
 }
 
-const letraDe=w=>(JANELAS.find(j=>j.id===w)||{}).letra;
-/* trilhas da peça numa janela: bancada (se houver) + traçado próprio */
-function trilhas(papel,w){
- const P=PAPEIS[papel];if(!P||!w)return[];
+/* trilhas da peça num semestre: bancada (se houver) + traçado próprio; a fase B vem depois da fase A */
+function trilhas(papel,sem){
+ const P=PAPEIS[papel],S=SEMESTRES.find(x=>x.id===+sem);if(!P||!S)return[];
  const out=[];
- if(P.banc)out.push({trilha:'banc',itens:BANC[letraDe(w)].map(([s,pos])=>({s,pos}))});
- const esp=P[w]||[];if(esp.length)out.push({trilha:'esp',itens:esp.map(([s,pos])=>({s,pos}))});
+ if(P.banc)out.push({trilha:'banc',itens:[...BANC.A.map(([s,pos])=>({s,pos,fase:'A'})),...BANC.B.map(([s,pos])=>({s,pos:pos+100,fase:'B'}))]});
+ const esp=[...(P[S.fases[0]]||[]).map(([s,pos])=>({s,pos,fase:'A'})),...(P[S.fases[1]]||[]).map(([s,pos])=>({s,pos:pos+100,fase:'B'}))];
+ if(esp.length)out.push({trilha:'esp',itens:esp});
  return out;
 }
-const passosDoPapel=(papel,w)=>trilhas(papel,w).flatMap(t=>t.itens.map(i=>({...i,trilha:t.trilha})));
-const temPasso=(papel,w,s)=>passosDoPapel(papel,w).some(i=>i.s===s);
+const passosDoPapel=(papel,sem)=>trilhas(papel,sem).flatMap(t=>t.itens.map(i=>({...i,trilha:t.trilha})));
+const temPasso=(papel,sem,s)=>passosDoPapel(papel,sem).some(i=>i.s===s);
 
 /* passos que precisam acontecer antes: mesma trilha em posição anterior + outra trilha de etapa menos invasiva */
-function antecessores(papel,w,s){
- const lst=passosDoPapel(papel,w),eu=lst.find(i=>i.s===s);if(!eu||PASSOS[s].anat)return[];
+function antecessores(papel,sem,s){
+ const lst=passosDoPapel(papel,sem),eu=lst.find(i=>i.s===s);if(!eu||PASSOS[s].anat)return[];
  const r=PASSOS[s].rank;
  return [...new Set(lst.filter(i=>i.s!==s&&!PASSOS[i.s].anat&&((i.trilha===eu.trilha&&i.pos<eu.pos)||(i.trilha!==eu.trilha&&PASSOS[i.s].rank<r))).map(i=>i.s))];
 }
-function sucessores(papel,w,s){
- const lst=passosDoPapel(papel,w),eu=lst.find(i=>i.s===s);if(!eu||PASSOS[s].anat)return[];
+function sucessores(papel,sem,s){
+ const lst=passosDoPapel(papel,sem),eu=lst.find(i=>i.s===s);if(!eu||PASSOS[s].anat)return[];
  const r=PASSOS[s].rank;
  return [...new Set(lst.filter(i=>i.s!==s&&!PASSOS[i.s].anat&&((i.trilha===eu.trilha&&i.pos>eu.pos)||(i.trilha!==eu.trilha&&PASSOS[i.s].rank>r))).map(i=>i.s))];
 }
 
-/* desgaste: torsos = linha média + lado mais usado; membros = soma */
+/* desgaste no ano letivo: torsos = linha média + lado mais usado; membros = soma. usos: [{s, sem}] */
 function desgaste(papel,usos){
  const P=PAPEIS[papel];if(!P)return 0;
  if(P.tipo==='membro'||P.tipo==='outro')return usos.reduce((t,u)=>t+(PASSOS[u.s]?.meta||0),0);
  let m=0,R=0,L=0;
- for(const u of usos){const p=PASSOS[u.s];if(!p)continue;const j=JANELAS.find(x=>x.id===u.w);
-  if(p.terr==='m')m+=p.meta;else if(j&&j.lado==='L')L+=p.meta;else R+=p.meta}
+ for(const u of usos){const p=PASSOS[u.s];if(!p)continue;
+  if(p.terr==='m')m+=p.meta;else if(+u.sem===2)L+=p.meta;else R+=p.meta}
  return m+Math.max(R,L);
 }
-/* desgaste ideal ao fim de cada janela, calculado a partir do próprio traçado */
-function ideal(papel,ateW){
- const idx=JANELAS.findIndex(j=>j.id===ateW);const usos=[];
- const vistos=new Set();
- JANELAS.slice(0,idx+1).forEach(j=>passosDoPapel(papel,j.id).forEach(i=>{if(PASSOS[i.s].reveza){if(vistos.has(i.s))return;vistos.add(i.s)}usos.push({s:i.s,w:j.id})}));
+/* desgaste ideal ao fim de cada semestre, calculado a partir do próprio traçado */
+function ideal(papel,ateSem){
+ const usos=[],vistos=new Set();
+ SEMESTRES.filter(x=>x.id<=+ateSem).forEach(S=>passosDoPapel(papel,S.id).forEach(i=>{if(PASSOS[i.s].reveza){if(vistos.has(i.s))return;vistos.add(i.s)}usos.push({s:i.s,sem:S.id})}));
  return desgaste(papel,usos);
-}
-
-/* janela de uma data, pelas datas que a coordenação cadastrou */
-function janelaDe(data,datas){
- for(const j of JANELAS){const d=datas&&datas[j.id];if(d&&d.ini&&d.fim&&d.ini<=data&&data<=d.fim)return j.id}
- return null;
 }
 
 /* Distribui as peças da unidade pelos papéis do plano.
@@ -162,5 +156,5 @@ function atribuir(pecas){
  return{papeis:res,avisos};
 }
 
-g.PLANO={DESCONGELAMENTO,horasDescong,diasDescongelando,CICLOS,ETAPAS,JANELAS,PASSOS,BANC,PAPEIS,ORDEM_PAPEIS,TETO,trilhas,passosDoPapel,temPasso,antecessores,sucessores,desgaste,ideal,janelaDe,atribuir};
+g.PLANO={DESCONGELAMENTO,horasDescong,diasDescongelando,CICLOS,ETAPAS,SEMESTRES,semestreDe,PASSOS,BANC,PAPEIS,ORDEM_PAPEIS,TETO,trilhas,passosDoPapel,temPasso,antecessores,sucessores,desgaste,ideal,atribuir};
 })(typeof window!=='undefined'?window:globalThis);

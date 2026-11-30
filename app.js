@@ -28,7 +28,7 @@ const FMT=f=>f==='H'?'<span class="fmt h">hands-on</span>':'<span class="fmt d">
 const SNOW='<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 1.5v13M2.4 4.8l11.2 6.4M2.4 11.2l11.2-6.4M6.3 2.6L8 4.2l1.7-1.6M6.3 13.4L8 11.8l1.7 1.6"/></svg>';
 
 
-/* ---------- Feriados, segundas-feiras e janelas ---------- */
+/* ---------- Feriados e segundas-feiras ---------- */
 function pascoa(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mes=Math.floor((h+l-7*m+114)/31),dia=((h+l-7*m+114)%31)+1;return new Date(y,mes-1,dia)}
 const cacheNac={};
 function nacionais(y){
@@ -48,9 +48,7 @@ function feriadosDo(y){
 }
 const feriado=k=>feriadosDo(+k.slice(0,4))[k]||null;
 const MSG_SEG='Converse previamente com a coordenação para a aprovação do agendamento nesta data.';
-const temJanelas=()=>PL.JANELAS.some(j=>janelas[j.id]?.ini&&janelas[j.id]?.fim);
-const janelaDe=k=>PL.janelaDe(k,janelas);
-/* bloqueio do dia: feriado (fechado) > fora das janelas (fechado para professores) > segunda-feira (sob consulta) */
+/* bloqueio do dia: feriado (fechado) > peças descongelando > segunda-feira (sob consulta) */
 /* Descongelamento: aulas APROVADAS bloqueiam os dias anteriores em que as peças estão saindo do freezer */
 let mapaDesc=null;
 function descongelando(k){
@@ -65,17 +63,15 @@ const descTxt=l=>l.map(({aula,h})=>`peças da aula de ${cap(fmtDia.format(fromIs
 function bloqueio(k){
  const fe=feriado(k);if(fe)return{...fe,tipoB:'fer'};
  const dg=descongelando(k);if(dg)return{nome:'Peças em descongelamento',tipo:'Descongelamento',tipoB:'desc',lista:dg};
- if(!janelaDe(k))return{nome:'Fora das janelas de descongelamento',tipo:'Sem janela',tipoB:'fora'};
  if(fromIso(k).getDay()===1)return{nome:'Agendamento sob consulta',tipo:'Segunda-feira',tipoB:'con'};
  return null;
 }
-const inicioJanela=k=>PL.JANELAS.find(j=>janelas[j.id]?.ini===k);
 
 /* ---------- Estado ---------- */
 let unidades=[],uni=null;
 let ver=new Date();ver.setDate(1);
-let sel=hojeIso,aulas=[],pecas=[],janelas={},papeis={},ajustes=[];
-let poll=null,jSujo=false;
+let sel=hojeIso,aulas=[],pecas=[],papeis={},ajustes=[];
+let poll=null;
 let somenteLeitura=false,admin=false,dono=false;
 const modoProf=MODO==='prof';const LINK_PROF=location.origin+'/';
 let fLer=false,editId=null,fAnt=null,fData=hojeIso,delArmado=false,fSel=new Set(),view='cal',aFiltro='pendente',recId=null;
@@ -98,49 +94,48 @@ function recalcPapeis(){
  papeis={};for(const[id,v]of Object.entries(r.papeis))papeis[id]=v;ajustes=r.avisos;
 }
 const papelDe=id=>papeis[id]?.papel||'FORA';
-/* usos de uma peça no plano (aulas não recusadas, com prática do plano) */
-function usosDe(id,ignorar,soAprovadas){
- const out=[];for(const a of aulas){if(a.id===ignorar||!a.passo||!a.janela)continue;const st=status(a);if(st==='recusada'||(soAprovadas&&st!=='aprovada'))continue;
-  if(a.pecas.some(q=>q.id===id))out.push({s:a.passo,w:a.janela,data:a.data,st,id:a.id})}
+/* usos de uma peça no plano (aulas não recusadas, com prática do plano).
+   O traçado vale por ano letivo: ano = só os usos daquele ano (1º e 2º semestres). */
+function usosDe(id,ignorar,soAprovadas,ano){
+ const out=[];for(const a of aulas){if(a.id===ignorar||!a.passo)continue;const st=status(a);if(st==='recusada'||(soAprovadas&&st!=='aprovada'))continue;
+  const sd=PL.semestreDe(a.data);if(ano&&sd.ano!==ano)continue;
+  if(a.pecas.some(q=>q.id===id))out.push({s:a.passo,sem:sd.sem,ano:sd.ano,chave:sd.chave,data:a.data,st,id:a.id})}
  return out;
 }
-const desgasteDe=(id,ignorar,soAprovadas)=>PL.desgaste(papelDe(id),usosDe(id,ignorar,soAprovadas));
-const antesDe=(id,data,ignorar)=>usosDe(id,ignorar).filter(u=>u.data<data);
+const anoAtual=()=>PL.semestreDe(hojeIso).ano;
+const desgasteDe=(id,ignorar,soAprovadas,ano)=>PL.desgaste(papelDe(id),usosDe(id,ignorar,soAprovadas,ano||anoAtual()));
+const antesDe=(id,data,ignorar)=>usosDe(id,ignorar,false,PL.semestreDe(data).ano).filter(u=>u.data<data);
 const nomeP=s=>PL.PASSOS[s]?.curto||s;
-/* práticas que o ciclo pode solicitar numa janela, com as peças da unidade */
-function passosDisponiveis(w,ciclo){
- const ws=w?[w]:(dono?PL.JANELAS.map(j=>j.id):[]);const set=new Map();
- for(const p of pecas){const pa=papelDe(p.id);for(const ww of ws)for(const i of PL.passosDoPapel(pa,ww)){const P=PL.PASSOS[i.s];if(P.ciclo!==ciclo&&P.ciclo!=='ALL')continue;if(!set.has(i.s))set.set(i.s,new Set());set.get(i.s).add(p.id)}}
+/* práticas que o ciclo pode solicitar no semestre da data, com as peças da unidade */
+function passosDisponiveis(sd,ciclo){
+ const set=new Map();
+ for(const p of pecas){const pa=papelDe(p.id);for(const i of PL.passosDoPapel(pa,sd.sem)){const P=PL.PASSOS[i.s];if(P.ciclo!==ciclo&&P.ciclo!=='ALL')continue;if(!set.has(i.s))set.set(i.s,new Set());set.get(i.s).add(p.id)}}
  return set;
 }
-function pecasDoPasso(s,w){return pecas.filter(p=>{const pa=papelDe(p.id);return w?PL.temPasso(pa,w,s):PL.JANELAS.some(j=>PL.temPasso(pa,j.id,s))})}
-/* sugestão inicial: peças do traçado que ainda não fizeram esta prática na janela (revezamento: 1 MMSS e 1 MMII) */
-function sugestao(s,w,data,ignorar){
- const P=PL.PASSOS[s];let lst=pecasDoPasso(s,w).filter(p=>pecaLivre(p,data)&&!usosDe(p.id,ignorar).some(u=>u.s===s&&u.w===w));
- if(P.reveza){const out=[];for(const pa of ['MS','MI']){const c=lst.filter(p=>papelDe(p.id)===pa&&!usosDe(p.id,ignorar).some(u=>u.s===s));if(c[0])out.push(c[0])}lst=out}
+const pecasDoPasso=(s,sd)=>pecas.filter(p=>PL.temPasso(papelDe(p.id),sd.sem,s));
+/* sugestão inicial: peças do traçado que ainda não fizeram esta prática no semestre (revezamento: 1 MMSS e 1 MMII) */
+function sugestao(s,sd,data,ignorar){
+ const P=PL.PASSOS[s];let lst=pecasDoPasso(s,sd).filter(p=>pecaLivre(p,data)&&!usosDe(p.id,ignorar,false,sd.ano).some(u=>u.s===s&&u.chave===sd.chave));
+ if(P.reveza){const out=[];for(const pa of ['MS','MI']){const c=lst.filter(p=>papelDe(p.id)===pa&&!usosDe(p.id,ignorar,false,sd.ano).some(u=>u.s===s));if(c[0])out.push(c[0])}lst=out}
  return lst.map(p=>p.id);
 }
 function avisosPara(data,s,ids,ignorar,hIni){
- const av=[],w=janelaDe(data),P=PL.PASSOS[s];if(!P)return av;
- if(!w)av.push('A data está fora das janelas de descongelamento.');
- if(P.especial==='dia1'&&janelas.w1?.ini&&data!==janelas.w1.ini)av.push(`A Aula Inaugural é prevista para o 1º dia da Janela A do 1º semestre (${ddmm(janelas.w1.ini)}).`);
+ const av=[],sd=PL.semestreDe(data),P=PL.PASSOS[s];if(!P)return av;
  {const segs=ids.map(id=>pecas.find(p=>p.id===id)?.segmento||'');const r=PL.diasDescongelando(data,hIni||'08:00',segs);
   const choque=aulas.filter(a=>a.id!==ignorar&&status(a)!=='recusada'&&r.dias.includes(a.data));
   if(choque.length)av.push(`As peças desta aula precisam sair do freezer ${r.h} h antes (desde ${ddmm(r.dias[0])}), e esse período coincide com: ${choque.map(a=>`${a.pratica} em ${ddmm(a.data)}`).join('; ')}.`)}
- if(P.especial==='ultimo'&&janelas.w4?.fim&&data!==janelas.w4.fim)av.push(`Traqueostomia e cricotireoidostomia são previstas para o último dia do ano letivo (${ddmm(janelas.w4.fim)}).`);
  for(const id of ids){
   const p=pecas.find(x=>x.id===id);if(!p)continue;const pa=papelDe(id),cod=`${p.codigo} (${PL.PAPEIS[pa].nome})`;
   if(!pecaLivre(p,data))av.push(`${cod}: indisponível nesta data.`);
-  if(!w)continue;
-  if(!PL.temPasso(pa,w,s)){av.push(`${cod}: esta prática não está no traçado da peça nesta janela.`);continue}
-  const us=usosDe(id,ignorar);
-  const dup=us.find(u=>u.s===s&&u.w===w);if(dup)av.push(`${cod}: já tem “${nomeP(s)}” nesta janela (${ddmm(dup.data)}).`);
+  if(!PL.temPasso(pa,sd.sem,s)){av.push(`${cod}: esta prática não está no traçado da peça no ${sd.sem}º semestre.`);continue}
+  const us=usosDe(id,ignorar,false,sd.ano);
+  const dup=us.find(u=>u.s===s&&u.chave===sd.chave);if(dup)av.push(`${cod}: já tem “${nomeP(s)}” neste semestre (${ddmm(dup.data)}).`);
   if(P.reveza&&!dup){const out=us.find(u=>u.s===s);if(out)av.push(`${cod}: já recebeu a demonstração do Básico no outro semestre; o plano reveza os membros, use outra peça.`)}
-  const faltam=PL.antecessores(pa,w,s).filter(x=>!PL.PASSOS[x].reveza&&!us.some(u=>u.s===x&&u.w===w&&u.data<data));
+  const faltam=PL.antecessores(pa,sd.sem,s).filter(x=>!PL.PASSOS[x].reveza&&!us.some(u=>u.s===x&&u.chave===sd.chave&&u.data<data));
   if(faltam.length)av.push(`Fora da ordem do traçado: ${cod} ainda não passou por ${faltam.map(nomeP).join(', ')}.`);
-  const depois=PL.sucessores(pa,w,s).filter(x=>us.some(u=>u.s===x&&u.w===w&&u.data<=data));
+  const depois=PL.sucessores(pa,sd.sem,s).filter(x=>us.some(u=>u.s===x&&u.chave===sd.chave&&u.data<=data));
   if(depois.length)av.push(`${cod}: já recebeu etapa mais invasiva antes desta (${depois.map(nomeP).join(', ')}).`);
-  const novo=PL.desgaste(pa,[...us,{s,w}]);if(novo>PL.TETO[PL.PAPEIS[pa].tipo]||0)av.push(`${cod}: o desgaste passaria de 100% (${novo}%).`);
+  const novo=PL.desgaste(pa,[...us,{s,sem:sd.sem}]);if(novo>(PL.TETO[PL.PAPEIS[pa].tipo]||100))av.push(`${cod}: o desgaste passaria de 100% (${novo}%).`);
  }
  return [...new Set(av)];
 }
@@ -179,7 +174,7 @@ function entrar(id){
  $('unome').textContent=uni.nome+' · '+uni.cidade+'/'+uni.uf;
  document.title='Agenda · '+uni.nome;
  $('entrada').hidden=true;$('agenda').hidden=false;window.scrollTo(0,0);
- ver=new Date();ver.setDate(1);sel=hojeIso;aulas=[];pecas=[];janelas={};papeis={};jSujo=false;pFiltro='';$('pbusca').value='';$('psexo').value='';
+ ver=new Date();ver.setDate(1);sel=hojeIso;aulas=[];pecas=[];papeis={};pFiltro='';$('pbusca').value='';$('psexo').value='';
  assinar();
  const h=location.hash.slice(1);$('umodo').hidden=!dono;mostrar(dono&&['pecas','aprovacoes','plano'].includes(h)?h:'cal');
 }
@@ -197,24 +192,21 @@ function assinar(){
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&uni)carregarDados()});
 async function carregarDados(){
  if(!uni)return;const uid=uni.id;
- const [rp,rj,ra]=await Promise.all([
+ const [rp,ra]=await Promise.all([
   sb.from('pecas').select('*').eq('unidade_id',uid),
-  sb.from('planos').select('*').eq('unidade_id',uid).maybeSingle(),
   dono?sb.from('aulas').select('*').eq('unidade_id',uid):sb.rpc('agenda_publica',{p_unidade:uid})
  ]);
  if(uni?.id!==uid)return;
- const err=rp.error||rj.error||ra.error;
+ const err=rp.error||ra.error;
  if(err){$('aviso').textContent='Não foi possível atualizar a agenda: '+msgErro(err);return}
  pecas=(rp.data||[]).map(r=>normPeca(r.id,r)).filter(p=>p.codigo);
- janelas={};const jx=rj.data?.janelas||{};
- for(const j of PL.JANELAS){const v=jx[j.id];if(v&&/^\d{4}-\d\d-\d\d$/.test(v.ini)&&/^\d{4}-\d\d-\d\d$/.test(v.fim))janelas[j.id]={ini:v.ini,fim:v.fim}}
  aulas=(ra.data||[]).map(r=>normAula(r.id,r)).filter(a=>/^\d{4}-\d\d-\d\d$/.test(a.data));
  $('aviso').textContent=dono?'Modo coordenação: você vê e edita tudo desta unidade.':'A agenda se atualiza sozinha a cada 30 segundos.';
  recalcPapeis();renderTudo();if($('dlg').open)renderForm();
 }
 function normAula(id,x){
  return{id,data:String(x.data||''),professor:String(x.professor||''),turma:String(x.turma||''),ciclo:String(x.ciclo||''),inicio:String(x.inicio||'').slice(0,5),fim:String(x.fim||'').slice(0,5),status:String(x.status||'pendente'),motivo:String(x.motivo||''),avisos:Array.isArray(x.avisos)?x.avisos.map(String):[],
-  pratica:String(x.pratica||''),passo:PL.PASSOS[x.passo]?String(x.passo):'',janela:PL.JANELAS.some(j=>j.id===x.janela)?String(x.janela):'',
+  pratica:String(x.pratica||''),passo:PL.PASSOS[x.passo]?String(x.passo):'',
   pecas:(Array.isArray(x.pecas)?x.pecas:[]).filter(q=>q&&q.id).map(q=>({id:String(q.id),codigo:String(q.codigo||''),segmento:String(q.segmento||''),papel:PL.PAPEIS[q.papel]?String(q.papel):''})),
   criadoEm:x.criado_em,atualizadoEm:String(x.atualizado_em||'')};
 }
@@ -230,7 +222,7 @@ function mostrar(v){
  view=v;
  for(const[b,k,m]of ABAS){$(m).hidden=v!==k;$(b).classList.toggle('on',v===k);$(b).setAttribute('aria-selected',v===k)}
  $('vnav').style.visibility=v==='cal'?'':'hidden';
- $('vsub').textContent={cal:'Escolha uma data no calendário para solicitar sua aula.',pecas:'Cadastro das peças: o que você altera aqui reajusta o plano na hora.',aprovacoes:'Toda solicitação só vira aula depois da sua aprovação.',plano:'Janelas de descongelamento e traçado das peças ao longo do ano.'}[v];
+ $('vsub').textContent={cal:'Escolha uma data no calendário para solicitar sua aula.',pecas:'Cadastro das peças: o que você altera aqui reajusta o plano na hora.',aprovacoes:'Toda solicitação só vira aula depois da sua aprovação.',plano:'Traçado das peças ao longo do ano letivo.'}[v];
  if(!modoProf)try{history.replaceState(null,'',v==='cal'?location.pathname+location.search:'#'+v)}catch(e){}
  renderTudo();
 }
@@ -253,7 +245,6 @@ function ocupacaoDia(k,ignorar){const l=aulas.filter(a=>a.data===k&&a.id!==ignor
 const ROTD={aprovada:'Reservada',pendente:'Em avaliação'};
 function podeSolicitar(k){const bl=bloqueio(k);if(somenteLeitura||ocupacaoDia(k))return false;if(!dono&&k<hojeIso)return false;if(!bl)return true;if(bl.tipoB==='fer')return false;return dono}
 function msgOcupada(o){return o.st==='aprovada'?'Esta data já tem uma prática agendada e aprovada. Escolha outra data.':'Esta data já tem uma prática agendada, em avaliação pela coordenação. Escolha outra data.'}
-function msgFora(){return temJanelas()?'Esta data está fora das janelas de descongelamento: não é possível agendar.':'A coordenação ainda não abriu as janelas de descongelamento deste ano.'}
 function renderCal(){
  $('mes').textContent=cap(fmtMes.format(ver));
  const ini=new Date(ver.getFullYear(),ver.getMonth(),1-ver.getDay());
@@ -262,32 +253,31 @@ function renderCal(){
   const d=new Date(ini);d.setDate(ini.getDate()+i);
   const k=iso(d),lst=doDia(k).filter(a=>status(a)!=='recusada'),out=d.getMonth()!==ver.getMonth(),bl=bloqueio(k);
   if(i===35&&out)break;
-  const oc=bl?.tipoB==='fer'?null:ocupacaoDia(k),ij=inicioJanela(k);
-  const cls=[out?'out':'',k===hojeIso?'hoje':'',k===sel?'sel':'',bl?'b-'+bl.tipoB:'',bl?.tipoB==='fer'?'fer':'',bl?.tipoB==='con'?'con':'',bl?.tipoB==='fora'&&!oc?'fora':'',bl?.tipoB==='desc'&&!oc?'descg':'',oc?(oc.st==='aprovada'?'res-ok':'res-pend'):''].join(' ');
-  let corpo=ij?`<span class="dsc">${SNOW}Desc. ${ij.desc}</span>`:'';
+  const oc=bl?.tipoB==='fer'?null:ocupacaoDia(k);
+  const cls=[out?'out':'',k===hojeIso?'hoje':'',k===sel?'sel':'',bl?'b-'+bl.tipoB:'',bl?.tipoB==='fer'?'fer':'',bl?.tipoB==='con'?'con':'',bl?.tipoB==='desc'&&!oc?'descg':'',oc?(oc.st==='aprovada'?'res-ok':'res-pend'):''].join(' ');
+  let corpo='';
   corpo+=bl?.tipoB==='fer'?`<span class="fn">${esc(bl.nome)}</span>`:bl?.tipoB==='desc'&&!oc?`<span class="dg" title="Peças em descongelamento">${SNOW}<span>Descong.</span></span>`:(bl?.tipoB==='con'&&!oc?'<span class="cn">Sob consulta</span>':'');
   if(oc){const a=oc.aulas.find(x=>status(x)===oc.st)||oc.aulas[0];corpo+=`<span class="rl s-${oc.st}">${ICO[oc.st]}<span>${ROTD[oc.st]}</span></span><span class="ct">${esc(a.inicio)} · ${esc(a.pratica)}</span>`}
   const lab=cap(fmtDia.format(d))+(bl?', '+bl.nome:'')+(oc?', '+(oc.st==='aprovada'?'data reservada':'data em avaliação pela coordenação'):'');
-  h+=`<button data-d="${k}" class="${cls}" aria-label="${esc(lab)}"><span class="n">${d.getDate()}</span>${corpo}${lst.length?`<span class="dots">${[...new Set(lst.map(status))].map(st=>`<i class="s-${st}"></i>`).join('')}</span>`:(bl&&bl.tipoB!=='fora'?'<span class="dot"></span>':'')}</button>`;
+  h+=`<button data-d="${k}" class="${cls}" aria-label="${esc(lab)}"><span class="n">${d.getDate()}</span>${corpo}${lst.length?`<span class="dots">${[...new Set(lst.map(status))].map(st=>`<i class="s-${st}"></i>`).join('')}</span>`:(bl?'<span class="dot"></span>':'')}</button>`;
  }
  $('grid').innerHTML=h;
 }
 function renderDia(){
- const d=fromIso(sel),lst=doDia(sel).filter(a=>status(a)!=='recusada'),bl=bloqueio(sel),w=janelaDe(sel),J=PL.JANELAS.find(j=>j.id===w);
- $('deye').textContent=bl&&bl.tipoB!=='fora'?bl.tipo:(J?J.nome:(sel===hojeIso?'Hoje':'Dia selecionado'));
+ const d=fromIso(sel),lst=doDia(sel).filter(a=>status(a)!=='recusada'),bl=bloqueio(sel),sd=PL.semestreDe(sel);
+ $('deye').textContent=bl?bl.tipo:(sel===hojeIso?'Hoje · ':'')+sd.sem+'º semestre de '+sd.ano;
  $('dtit').textContent=cap(fmtDia.format(d));
  $('dsub').textContent=bl?.tipoB==='fer'?'Agendamento bloqueado neste dia':lst.length?`${lst.length} aula${lst.length>1?'s':''} neste dia`:'Nenhuma aula neste dia';
  const c=$('dcorpo');const oc=bl?.tipoB==='fer'?null:ocupacaoDia(sel);
  c.innerHTML=bl?.tipoB==='fer'?`<div class="bloq"><strong>${esc(bl.nome)}</strong><span>Não é possível agendar aulas em feriados e pontos facultativos. Escolha outra data.</span></div>`
   :bl?.tipoB==='desc'&&!oc?`<div class="bloq desc-msg"><strong>${SNOW} Peças em descongelamento</strong><span>Neste dia as peças estão saindo do freezer para a próxima prática (${esc(descTxt(bl.lista))}). ${dono?'Como coordenação, você pode registrar a aula mesmo assim.':'Não é possível agendar nesta data: escolha outra.'}</span></div>`
-  :bl?.tipoB==='fora'&&!oc?`<div class="bloq con-msg"><strong>Fora das janelas de descongelamento</strong><span>${temJanelas()?'As peças só ficam disponíveis dentro das janelas definidas pela coordenação.':'A coordenação ainda não abriu as janelas de descongelamento deste ano.'}${dono?' Como coordenação, você pode registrar a aula mesmo assim.':''}</span></div>`
   :bl?.tipoB==='con'&&!oc?`<div class="bloq con-msg"><strong>Segunda-feira: agendamento sob consulta</strong><span>${MSG_SEG}${dono?' Como coordenação, você pode registrar a aula mesmo assim.':''}</span></div>`:'';
  if(oc)c.innerHTML+=`<div class="bloq res-msg s-${oc.st}"><strong>${ICO[oc.st]}${oc.st==='aprovada'?'Data reservada':'Data em avaliação pela coordenação'}</strong><span>Já existe uma prática agendada neste dia. É possível apenas uma prática por dia${dono?'.':': escolha outra data.'}</span></div>`;
  if(lst.length)c.insertAdjacentHTML('beforeend','<ul class="lista">'+lst.map(a=>{const st=status(a);
   return`<li><button class="item" data-id="${esc(a.id)}"><span class="hr">${esc(a.inicio)}<small>até ${esc(a.fim)}</small></span><span><strong>${esc(a.pratica)}</strong><span class="m">${[a.professor,PL.CICLOS[a.ciclo]||a.ciclo,a.turma].filter(Boolean).map(esc).join(' · ')}</span>${a.pecas.length?`<span class="pcs">${a.pecas.map(q=>`<span title="${esc(q.segmento)}">${esc(q.codigo)}</span>`).join('')}</span>`:''}<span style="display:block;margin-top:8px">${badge(st)}</span></span></button></li>`}).join('')+'</ul>');
  else if(!bl)c.insertAdjacentHTML('beforeend','<p class="vazio">Dia livre para agendamento.</p>');
  $('nova').hidden=somenteLeitura;$('nova').disabled=!podeSolicitar(sel);
- $('nova').textContent=oc?(oc.st==='aprovada'?'Data já reservada':'Data em avaliação'):bl?.tipoB==='fer'?'Agendamento bloqueado':bl?.tipoB==='desc'?(dono?'Registrar aula (coordenação)':'Peças em descongelamento'):bl?.tipoB==='fora'?(dono?'Registrar aula (coordenação)':'Fora das janelas'):bl?.tipoB==='con'?(dono?'Registrar aula (coordenação)':'Agendamento sob consulta'):(dono?'Registrar aula neste dia':'Solicitar aula neste dia');
+ $('nova').textContent=oc?(oc.st==='aprovada'?'Data já reservada':'Data em avaliação'):bl?.tipoB==='fer'?'Agendamento bloqueado':bl?.tipoB==='desc'?(dono?'Registrar aula (coordenação)':'Peças em descongelamento'):bl?.tipoB==='con'?(dono?'Registrar aula (coordenação)':'Agendamento sob consulta'):(dono?'Registrar aula neste dia':'Solicitar aula neste dia');
  const base=iso(new Date(ver.getFullYear(),ver.getMonth(),1));
  const todos=[...Object.entries(feriadosDo(ver.getFullYear())),...Object.entries(feriadosDo(ver.getFullYear()+1))].filter(([k])=>k>=base).sort().slice(0,5);
  $('lprof').hidden=!(dono&&!modoProf);$('lprofurl').textContent=LINK_PROF;
@@ -301,7 +291,6 @@ $('grid').addEventListener('click',e=>{const b=e.target.closest('button[data-d]'
  else if(oc)toast(msgOcupada(oc));
  else if(!dono&&d<hojeIso)toast('Esta data já passou.');
  else if(bl?.tipoB==='desc'&&!dono)toast('Peças em descongelamento para a próxima prática: não é possível agendar nesta data.');
- else if(bl?.tipoB==='fora'&&!dono)toast(msgFora());
  else if(bl?.tipoB==='con'&&!dono)toast('Segunda-feira: '+MSG_SEG);
  else if(!somenteLeitura)abrir()});
 $('dcorpo').addEventListener('click',e=>{const b=e.target.closest('.item');if(b&&dono)abrir(b.dataset.id)});
@@ -316,11 +305,11 @@ document.addEventListener('keydown',e=>{if(view!=='cal'||$('agenda').hidden||doc
 opts($('fciclo'),[['','Selecione o ciclo'],...Object.entries(PL.CICLOS)]);$('fciclo').options[0].disabled=true;
 function abrir(id){
  const a=id?aulas.find(x=>x.id===id):null;
- if(!a&&!podeSolicitar(sel)){const bl=bloqueio(sel),oc=ocupacaoDia(sel);toast(oc?msgOcupada(oc):bl?.tipoB==='desc'?'Peças em descongelamento para a próxima prática: não é possível agendar nesta data.':bl?.tipoB==='fora'?msgFora():bl?.tipoB==='con'?'Segunda-feira: '+MSG_SEG:bl?bl.nome+': agendamento bloqueado.':'Você está em modo de visualização.');return}
+ if(!a&&!podeSolicitar(sel)){const bl=bloqueio(sel),oc=ocupacaoDia(sel);toast(oc?msgOcupada(oc):bl?.tipoB==='desc'?'Peças em descongelamento para a próxima prática: não é possível agendar nesta data.':bl?.tipoB==='con'?'Segunda-feira: '+MSG_SEG:bl?bl.nome+': agendamento bloqueado.':'Você está em modo de visualização.');return}
  editId=id||null;fAnt=a;delArmado=false;fData=a?a.data:sel;fLer=!!a&&!dono;
  $('ftit').textContent=a?(dono?'Solicitação de aula':'Aula agendada'):(dono?'Registrar aula':'Solicitar aula');
- const J=PL.JANELAS.find(j=>j.id===janelaDe(fData));
- $('fdata').textContent=cap(fmtDia.format(fromIso(fData)))+' · '+uni.nome+(J?' · '+J.nome:'');
+ const sdF=PL.semestreDe(fData);
+ $('fdata').textContent=cap(fmtDia.format(fromIso(fData)))+' · '+uni.nome+' · '+sdF.sem+'º semestre';
  $('fprof').value=a?a.professor:(ls.get('idomed-prof')||'');
  $('fciclo').value=a?.ciclo||ls.get('idomed-ciclo')||'';$('fturma').value=a?a.turma:(ls.get('idomed-turma')||'');
  $('fini').value=a?a.inicio:'';$('ffim').value=a?a.fim:'';
@@ -338,11 +327,11 @@ function abrir(id){
 }
 let fToque=false;/* o professor já mexeu na seleção de peças? */
 function renderForm(){
- const w=janelaDe(fData),ciclo=$('fciclo').value,disp=ciclo?passosDisponiveis(w,ciclo):new Map();
+ const sd=PL.semestreDe(fData),ciclo=$('fciclo').value,disp=ciclo?passosDisponiveis(sd,ciclo):new Map();
  const atual=$('fpasso').value||$('fpasso').dataset.v||'';
- const lista=[...disp.keys()].sort((a,b)=>PL.PASSOS[a].rank-PL.PASSOS[b].rank||PL.PASSOS[a].nome.localeCompare(PL.PASSOS[b].nome,'pt'));
+ const ordemP=Object.keys(PL.PASSOS);const lista=[...disp.keys()].sort((a,b)=>PL.PASSOS[a].rank-PL.PASSOS[b].rank||ordemP.indexOf(a)-ordemP.indexOf(b));
  if(atual&&!disp.has(atual)&&PL.PASSOS[atual])lista.unshift(atual);
- const vazio=!ciclo?'Escolha primeiro o ciclo':lista.length?'Selecione a prática':(w?'Nenhuma prática do plano para este ciclo nesta janela':'Data fora das janelas de descongelamento');
+ const vazio=!ciclo?'Escolha primeiro o ciclo':lista.length?'Selecione a prática':`Nenhuma prática do plano para este ciclo no ${sd.sem}º semestre`;
  opts($('fpasso'),[['',vazio],...lista.map(s=>{const P=PL.PASSOS[s];return[s,`${P.nome} · ${P.fmt==='H'?'hands-on':'demonstrativa'}`]})],atual);
  $('fpasso').options[0].disabled=true;
  const s=$('fpasso').value,P=PL.PASSOS[s];
@@ -350,17 +339,17 @@ function renderForm(){
  renderFormPecas();
 }
 function renderFormPecas(){
- const s=$('fpasso').value,w=janelaDe(fData);
+ const s=$('fpasso').value,sd=PL.semestreDe(fData);
  if(!s){$('fplist').innerHTML=`<p class="pvazio">${$('fciclo').value?'Escolha a prática para ver as peças do traçado.':'Escolha o ciclo e a prática para ver as peças.'}</p>`;contar();renderAvisos();return}
- const doTracado=pecasDoPasso(s,w).map(p=>p.id);
- if(!fToque){fSel=new Set(sugestao(s,w,fData,editId))}
+ const doTracado=pecasDoPasso(s,sd).map(p=>p.id);
+ if(!fToque){fSel=new Set(sugestao(s,sd,fData,editId))}
  const tipoAlvo=doTracado.length?PL.PAPEIS[papelDe(doTracado[0])].tipo:'torso';
  const outras=pecas.filter(p=>!doTracado.includes(p.id)&&(fSel.has(p.id)||(['torso','membro','outro'].includes(PL.PAPEIS[papelDe(p.id)].tipo)&&p.segmento!=='Cabeça'&&(PL.PAPEIS[papelDe(p.id)].tipo===tipoAlvo||papelDe(p.id)==='RES'))));
- const card=p=>{const pa=papelDe(p.id),ant=antesDe(p.id,fData,editId),atual=PL.desgaste(pa,ant),novo=PL.desgaste(pa,[...ant,{s,w:w||'w1'}]),livre=pecaLivre(p,fData);
+ const card=p=>{const pa=papelDe(p.id),ant=antesDe(p.id,fData,editId),atual=PL.desgaste(pa,ant),novo=PL.desgaste(pa,[...ant,{s,sem:sd.sem}]),livre=pecaLivre(p,fData);
   return`<label class="pc${!livre?' ind':''}"><input type="checkbox" value="${esc(p.id)}"${fSel.has(p.id)?' checked':''}${somenteLeitura||fLer?' disabled':''}><span><b>${esc(p.codigo)}<span class="pp">${esc(PL.PAPEIS[pa].nome)}</span></b><small>${esc(p.segmento)} · ${esc(p.sexo)}${livre?'':' · indisponível nesta data'}</small><small>desgaste ${atual}% → ${novo}%</small></span></label>`};
  const ord=(a,b)=>PL.ORDEM_PAPEIS.indexOf(papelDe(a.id))-PL.ORDEM_PAPEIS.indexOf(papelDe(b.id))||a.codigo.localeCompare(b.codigo);
  const tr=pecas.filter(p=>doTracado.includes(p.id)).sort(ord);
- $('fplist').innerHTML=(tr.length?`<p class="pgrp">Previstas no traçado para esta prática</p>`+tr.map(card).join(''):`<p class="pvazio">Nenhuma peça desta unidade está prevista para esta prática${w?' nesta janela':''}.</p>`)
+ $('fplist').innerHTML=(tr.length?`<p class="pgrp">Previstas no traçado para esta prática</p>`+tr.map(card).join(''):`<p class="pvazio">Nenhuma peça desta unidade está prevista para esta prática no ${sd.sem}º semestre.</p>`)
   +(outras.length?`<p class="pgrp">Outras peças (fora do traçado desta prática: a solicitação vai com aviso)</p>`+outras.sort(ord).map(card).join(''):'');
  contar();renderAvisos();
 }
@@ -387,7 +376,7 @@ $('form').addEventListener('submit',async e=>{
  if(!fSel.size){$('ferr').textContent='Selecione ao menos uma peça para a aula.';return}
  {const oc=ocupacaoDia(fData,editId);if(oc){$('ferr').textContent=msgOcupada(oc);return}}
  if(!fAnt&&!podeSolicitar(fData)){$('ferr').textContent='Esta data está bloqueada para agendamento.';return}
- const agora=new Date().toISOString(),w=janelaDe(fData);
+ const agora=new Date().toISOString(),sdS=PL.semestreDe(fData);
  const avisos=avisosPara(fData,v.passo,[...fSel],editId,v.inicio);
  const pcs=[...fSel].map(id=>{const p=pecas.find(x=>x.id===id);return{id,codigo:p?.codigo||'',segmento:p?.segmento||'',papel:papelDe(id)}});
  ls.set('idomed-prof',v.professor);ls.set('idomed-ciclo',v.ciclo);ls.set('idomed-turma',v.turma);
@@ -395,7 +384,7 @@ $('form').addEventListener('submit',async e=>{
  try{
   let r;
   if(dono){
-   const row={unidade_id:uni.id,data:fData,inicio:v.inicio,fim:v.fim,professor:v.professor,ciclo:v.ciclo,turma:v.turma,passo:v.passo,pratica:PL.PASSOS[v.passo].nome,janela:w||'',pecas:pcs,avisos,atualizado_em:agora};
+   const row={unidade_id:uni.id,data:fData,inicio:v.inicio,fim:v.fim,professor:v.professor,ciclo:v.ciclo,turma:v.turma,passo:v.passo,pratica:PL.PASSOS[v.passo].nome,janela:sdS.chave,pecas:pcs,avisos,atualizado_em:agora};
    r=editId?await sb.from('aulas').update(row).eq('id',editId):await sb.from('aulas').insert({...row,status:'aprovada',decidido_em:agora});
   }else{
    r=await sb.rpc('solicitar_aula',{p_unidade:uni.id,p_data:fData,p_inicio:v.inicio,p_fim:v.fim,p_professor:v.professor,p_ciclo:v.ciclo,p_turma:v.turma,p_passo:v.passo,p_pratica:PL.PASSOS[v.passo].nome,p_pecas:pcs,p_avisos:avisos});
@@ -421,16 +410,16 @@ function renderAprov(){
  $('arsumo').textContent=`${cont.pendente} pendente${cont.pendente===1?'':'s'} · ${cont.aprovada} aprovada${cont.aprovada===1?'':'s'} · ${cont.recusada} recusada${cont.recusada===1?'':'s'}`;
  for(const b of $('afilt').children){const f=b.dataset.f;b.classList.toggle('on',f===aFiltro);b.setAttribute('aria-pressed',f===aFiltro);b.textContent={pendente:'Pendentes',aprovada:'Aprovadas',recusada:'Recusadas'}[f]+(cont[f]?' · '+cont[f]:'')}
  const lst=aulas.filter(a=>status(a)===aFiltro).sort((a,b)=>(a.data+a.inicio).localeCompare(b.data+b.inicio));
- $('areqs').innerHTML=lst.length?lst.map(a=>{const d=fromIso(a.data),st=status(a),P=PL.PASSOS[a.passo],J=PL.JANELAS.find(j=>j.id===janelaDe(a.data));
+ $('areqs').innerHTML=lst.length?lst.map(a=>{const d=fromIso(a.data),st=status(a),P=PL.PASSOS[a.passo],sdA=PL.semestreDe(a.data);
   const outros=aulas.filter(o=>o.id!==a.id&&o.data===a.data&&status(o)!=='recusada');
   const cAp=outros.filter(o=>status(o)==='aprovada'),cPe=outros.filter(o=>status(o)==='pendente');
   const desc=o=>`${esc(o.pratica)} (${esc(o.inicio)}–${esc(o.fim)}, ${esc(o.professor)})`;
   const av=a.passo&&st!=='recusada'?avisosPara(a.data,a.passo,a.pecas.map(q=>q.id),a.id,a.inicio):[];
   const bloqApr=aFiltro==='pendente'&&cAp.length>0;
-  const pcs=a.pecas.map(q=>{const p=pecas.find(x=>x.id===q.id);const pa=papelDe(q.id);const ant=antesDe(q.id,a.data,a.id);const des=p&&a.passo?`${PL.desgaste(pa,ant)}→${PL.desgaste(pa,[...ant,{s:a.passo,w:a.janela||janelaDe(a.data)||'w1'}])}%`:'';
+  const pcs=a.pecas.map(q=>{const p=pecas.find(x=>x.id===q.id);const pa=papelDe(q.id);const ant=antesDe(q.id,a.data,a.id);const des=p&&a.passo?`${PL.desgaste(pa,ant)}→${PL.desgaste(pa,[...ant,{s:a.passo,sem:sdA.sem}])}%`:'';
    return`<span title="${esc(q.segmento)}">${esc(q.codigo)} · ${esc(PL.PAPEIS[pa]?.nome||'')}${des?' · '+des:''}</span>`}).join('');
   return`<li class="req s-${st}"><div class="dt"><strong>${d.getDate()}</strong><span>${esc(fmtMesC.format(d).replace(/\./g,''))}</span></div>
-  <div><h3>${esc(a.pratica)}${P?' '+FMT(P.fmt):''}</h3><div class="m">${esc(a.inicio)}–${esc(a.fim)} · ${esc(a.professor)}${a.ciclo?' · '+esc(PL.CICLOS[a.ciclo]||a.ciclo):''}${a.turma?' · '+esc(a.turma):''}${J?' · '+esc(J.nome):''}</div>
+  <div><h3>${esc(a.pratica)}${P?' '+FMT(P.fmt):''}</h3><div class="m">${esc(a.inicio)}–${esc(a.fim)} · ${esc(a.professor)}${a.ciclo?' · '+esc(PL.CICLOS[a.ciclo]||a.ciclo):''}${a.turma?' · '+esc(a.turma):''}${' · '+sdA.sem+'º semestre'}</div>
   ${a.pecas.length?`<div class="pcs">${pcs}</div>`:''}
   ${cAp.length&&st!=='recusada'?`<div class="bad">Já existe aula aprovada neste dia: ${cAp.map(desc).join('; ')}.</div>`:''}
   ${cPe.length&&st==='pendente'?`<div class="alt">Outra solicitação pendente para o mesmo dia: ${cPe.map(desc).join('; ')}. Só uma pode ser aprovada.</div>`:''}
@@ -460,46 +449,40 @@ $('areqs').addEventListener('click',async e=>{const b=e.target.closest('button')
 $('rcan').addEventListener('click',()=>$('drec').close());
 $('rform').addEventListener('submit',async e=>{e.preventDefault();$('rok').disabled=true;if(await decidir(recId,'recusada',$('rmot').value.trim()))$('drec').close();$('rok').disabled=false});
 
-/* ---------- Plano do semestre (somente a coordenação) ---------- */
+/* ---------- Plano do ano letivo (somente a coordenação) ---------- */
+let anoPlano=anoAtual();
 function renderPlano(){
- if(!jSujo&&!$('jan').contains(document.activeElement))
-  $('jan').innerHTML=PL.JANELAS.map(j=>`<div class="jc"><div><strong>${esc(j.nome)}</strong><br><small>${SNOW} Descongelamento ${j.desc} · lado ${j.lado==='R'?'direito':'esquerdo'}</small></div><div class="row"><label>Início<input type="date" data-j="${j.id}" data-k="ini" value="${esc(janelas[j.id]?.ini||'')}"></label><label>Fim<input type="date" data-j="${j.id}" data-k="fim" value="${esc(janelas[j.id]?.fim||'')}"></label></div></div>`).join('');
+ const anos=[...new Set([anoAtual(),anoAtual()+1,...aulas.map(a=>PL.semestreDe(a.data).ano)])].sort();
+ opts($('pano'),anos.map(a=>[String(a),'Ano letivo '+a]),String(anoPlano));
  /* papéis */
  const grupos={};for(const p of pecas){const pa=papelDe(p.id);(grupos[pa]=grupos[pa]||[]).push(p)}
  const itens=PL.ORDEM_PAPEIS.filter(pa=>grupos[pa]?.length||PL.PAPEIS[pa].unico).map(pa=>{const ps=(grupos[pa]||[]).sort((a,b)=>a.codigo.localeCompare(b.codigo));
   return`<li${!ps.length?' class="w"':''}><b>${esc(PL.PAPEIS[pa].nome)}</b><span>${ps.length?ps.map(p=>`${esc(p.codigo)} <small style="color:var(--mute)">(${esc(p.segmento.toLowerCase())}, ${esc(p.sexo.toLowerCase())}${papeis[p.id]?.origem==='coordenação'?', fixado por você':''})</small>`).join(' · '):'Sem peça: '+esc(PL.PAPEIS[pa].desc.toLowerCase())}</span></li>`});
  $('ajs').innerHTML=itens.join('')+ajustes.filter(x=>!/nenhuma peça/.test(x.txt)).map(x=>`<li class="w"><b>Ajuste</b><span>${esc(x.txt)}</span></li>`).join('');
  /* traçado */
- const statusPasso=(ids,s,w)=>{let ap=0,pe=0;for(const id of ids){const u=usosDe(id).find(u=>u.s===s&&u.w===w);if(u)u.st==='aprovada'?ap++:pe++}const n=PL.PASSOS[s].reveza?Math.min(1,ids.length):ids.length;return{ap:Math.min(ap,n),pe:Math.min(pe,Math.max(0,n-ap)),n}};
- const chip=(s,ids,w)=>{const P=PL.PASSOS[s],r=statusPasso(ids,s,w),cls=r.n&&r.ap===r.n?'s-aprovada':(r.ap||r.pe)?'s-pendente':(P.fmt==='H'?'h':'');
+ const chave=sem=>anoPlano+'-'+sem;
+ const statusPasso=(ids,s,sem)=>{let ap=0,pe=0;for(const id of ids){const u=usosDe(id,null,false,anoPlano).find(u=>u.s===s&&u.chave===chave(sem));if(u)u.st==='aprovada'?ap++:pe++}const n=PL.PASSOS[s].reveza?Math.min(1,ids.length):ids.length;return{ap:Math.min(ap,n),pe:Math.min(pe,Math.max(0,n-ap)),n}};
+ const chip=(s,ids,sem)=>{const P=PL.PASSOS[s],r=statusPasso(ids,s,sem),cls=r.n&&r.ap===r.n?'s-aprovada':(r.ap||r.pe)?'s-pendente':(P.fmt==='H'?'h':'');
   return`<span class="${cls}" title="${esc(P.nome)} · ${PL.CICLOS[P.ciclo]||'todos os ciclos'} · ${P.fmt==='H'?'hands-on':'demonstrativa'} · ${P.meta}%">${esc(P.curto)}${r.n>1&&(r.ap||r.pe)?` ${r.ap+r.pe}/${r.n}`:''}</span>`};
  const tIds=['T1','T2','T3','T4'].flatMap(pa=>grupos[pa]||[]).map(p=>p.id);
- let h='<thead><tr><th rowspan="2">Peça</th><th colspan="2">1º semestre · lado direito</th><th colspan="2">2º semestre · lado esquerdo</th></tr><tr>'+PL.JANELAS.map(j=>`<th>Janela ${j.letra} ${janelas[j.id]?`· ${ddmm(janelas[j.id].ini)}–${ddmm(janelas[j.id].fim)}`:'· sem datas'}</th>`).join('')+'</tr></thead><tbody>';
- h+=`<tr><td><strong>Bancadas</strong><small>hands-on · T1 a T4 juntas</small></td>${PL.JANELAS.map(j=>`<td><div class="chips">${PL.BANC[j.letra].map(([s])=>chip(s,tIds,j.id)).join('')}</div></td>`).join('')}</tr>`;
+ let h='<thead><tr><th>Peça</th>'+PL.SEMESTRES.map(S=>`<th>${S.nome} de ${anoPlano} · lado ${S.lado==='R'?'direito':'esquerdo'}</th>`).join('')+'</tr></thead><tbody>';
+ h+=`<tr><td><strong>Bancadas</strong><small>hands-on · T1 a T4 juntas</small></td>${PL.SEMESTRES.map(S=>`<td><div class="chips">${[...PL.BANC.A,...PL.BANC.B].map(([s])=>chip(s,tIds,S.id)).join('')}</div></td>`).join('')}</tr>`;
  for(const pa of ['T1','T2','T3','T4','CORPO','MS','MI']){
   const ps=grupos[pa]||[],ids=ps.map(p=>p.id),P=PL.PAPEIS[pa];
   h+=`<tr><td><strong>${esc(P.nome)}</strong><small>${ps.length?ps.map(p=>esc(p.codigo)).join(', '):'sem peça'}</small><small>${esc(P.desc)}</small></td>`;
-  const ultW=Math.max(-1,...ids.flatMap(id=>usosDe(id,null,true).map(u=>PL.JANELAS.findIndex(x=>x.id===u.w))));
-  for(const[ji,j]of PL.JANELAS.entries()){
-   const esp=P[j.id]||[];
-   const real=ids.length&&ji<=ultW?Math.max(...ids.map(id=>{const us=usosDe(id,null,true).filter(u=>PL.JANELAS.findIndex(x=>x.id===u.w)<=PL.JANELAS.findIndex(x=>x.id===j.id));return PL.desgaste(pa,us)})):0;
-   const meta=PL.ideal(pa,j.id);
-   h+=`<td><div class="chips">${esp.length?esp.map(([s])=>chip(s,ids,j.id)).join(''):`<span>${P.banc?'só bancadas':(P.tipo==='membro'?'congelados':'—')}</span>`}</div>${meta||real?`<div class="bar${real>meta?' alto':''}"><i style="width:${Math.min(real,100)}%"></i><b style="left:calc(${Math.min(meta,100)}% - 1px)"></b></div><div class="barl"><span>${ji<=ultW?`real <strong>${real}%</strong>${ids.length>1?' (maior)':''}`:'ainda sem aulas'}</span><span>meta ${meta}%</span></div>`:''}</td>`;
+  const usosAno=ids.map(id=>usosDe(id,null,true,anoPlano));
+  const ultS=Math.max(0,...usosAno.flat().map(u=>u.sem));
+  for(const S of PL.SEMESTRES){
+   const esp=PL.passosDoPapel(pa,S.id).filter(i=>i.trilha==='esp');
+   const real=ids.length&&S.id<=ultS?Math.max(...usosAno.map(us=>PL.desgaste(pa,us.filter(u=>u.sem<=S.id)))):0;
+   const meta=PL.ideal(pa,S.id);
+   h+=`<td><div class="chips">${esp.length?esp.map(i=>chip(i.s,ids,S.id)).join(''):`<span>${P.banc?'só bancadas':'—'}</span>`}</div>${meta||real?`<div class="bar${real>meta?' alto':''}"><i style="width:${Math.min(real,100)}%"></i><b style="left:calc(${Math.min(meta,100)}% - 1px)"></b></div><div class="barl"><span>${S.id<=ultS?`real <strong>${real}%</strong>${ids.length>1?' (maior)':''}`:'ainda sem aulas'}</span><span>meta ${meta}%</span></div>`:''}</td>`;
   }
   h+='</tr>';
  }
  $('trc').innerHTML=h+'</tbody>';
 }
-$('jan').addEventListener('input',()=>{jSujo=true});
-$('jsalvar').addEventListener('click',async()=>{
- const nov={};
- for(const j of PL.JANELAS){const ini=$('jan').querySelector(`[data-j="${j.id}"][data-k="ini"]`).value,fim=$('jan').querySelector(`[data-j="${j.id}"][data-k="fim"]`).value;
-  if(!ini&&!fim)continue;if(!ini||!fim){$('jerr').textContent=`${j.nome}: preencha início e fim.`;return}if(fim<ini){$('jerr').textContent=`${j.nome}: o fim está antes do início.`;return}nov[j.id]={ini,fim}}
- const ord=PL.JANELAS.filter(j=>nov[j.id]);for(let i=1;i<ord.length;i++)if(nov[ord[i].id].ini<=nov[ord[i-1].id].fim){$('jerr').textContent=`${ord[i].nome} começa antes do fim da janela anterior.`;return}
- $('jerr').textContent='';
- try{const r=await sb.from('planos').upsert({unidade_id:uni.id,janelas:nov,atualizado_em:new Date().toISOString()});if(r.error)throw r.error;jSujo=false;janelas=nov;renderTudo();toast('Janelas salvas: o calendário dos professores já foi atualizado.')}
- catch(e){$('jerr').textContent=msgErro(e)}
-});
+$('pano').addEventListener('change',()=>{anoPlano=+$('pano').value;renderPlano()});
 
 /* ---------- Peças da unidade ---------- */
 let pFiltro='',pEdit=null,pDelArmado=false;
@@ -620,14 +603,13 @@ $('aform').addEventListener('submit',async e=>{e.preventDefault();
  $('aok').disabled=true;
  try{
   const r=await sb.from('unidades').upsert({id,...doc});if(r.error)throw r.error;
-  if(!aEdit){const r2=await sb.from('planos').upsert({unidade_id:id});if(r2.error)throw r2.error}
   await carregarUnidades();
   toast(aEdit?'Unidade atualizada.':'Unidade cadastrada.');renderAdmLista();
  }catch(err){$('aerr').textContent=msgErro(err)}
  finally{$('aok').disabled=false}
 });
 $('adel').addEventListener('click',async()=>{
- if(!aDelArmado){aDelArmado=true;$('adel').textContent='Confirmar: excluir unidade';$('aerr').textContent='Atenção: isso apaga também todas as aulas, peças e janelas desta unidade.';return}
+ if(!aDelArmado){aDelArmado=true;$('adel').textContent='Confirmar: excluir unidade';$('aerr').textContent='Atenção: isso apaga também todas as aulas e peças desta unidade.';return}
  try{
   const r=await sb.from('unidades').delete().eq('id',aEdit.id);if(r.error)throw r.error;
   await carregarUnidades();
