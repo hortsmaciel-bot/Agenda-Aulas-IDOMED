@@ -195,7 +195,7 @@ function entrar(id){
  $('entrada').hidden=true;$('agenda').hidden=false;window.scrollTo(0,0);
  ver=new Date();ver.setDate(1);sel=hojeIso;aulas=[];pecas=[];papeis={};pFiltro='';$('pbusca').value='';$('psexo').value='';
  assinar();
- const h=location.hash.slice(1);$('umodo').hidden=!dono;mostrar(dono&&['pecas','aprovacoes','plano'].includes(h)?h:'cal');
+ const h=location.hash.slice(1);$('umodo').hidden=!dono;mostrar(dono&&['pecas','aprovacoes','plano','praticas'].includes(h)?h:'cal');
 }
 $('trocar').addEventListener('click',()=>{desassinar();uni=null;$('agenda').hidden=true;$('entrada').hidden=false;renderEntrada();window.scrollTo(0,0)});
 function desassinar(){clearInterval(poll);poll=null}
@@ -211,13 +211,15 @@ function assinar(){
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&uni)carregarDados()});
 async function carregarDados(){
  if(!uni)return;const uid=uni.id;
- const [rp,ra]=await Promise.all([
+ const [rp,ra,rc]=await Promise.all([
   sb.from('pecas').select('*').eq('unidade_id',uid),
-  dono?sb.from('aulas').select('*').eq('unidade_id',uid):sb.rpc('agenda_publica',{p_unidade:uid})
+  dono?sb.from('aulas').select('*').eq('unidade_id',uid):sb.rpc('agenda_publica',{p_unidade:uid}),
+  sb.from('praticas').select('*')
  ]);
  if(uni?.id!==uid)return;
  const err=rp.error||ra.error;
  if(err){$('aviso').textContent='Não foi possível atualizar a agenda: '+msgErro(err);return}
+ catErro=!!rc?.error;catDB=rc?.error?[]:(rc?.data||[]);PL.aplicarCatalogo(catDB);
  pecas=(rp.data||[]).map(r=>normPeca(r.id,r)).filter(p=>p.codigo);
  aulas=(ra.data||[]).map(r=>normAula(r.id,r)).filter(a=>/^\d{4}-\d\d-\d\d$/.test(a.data));
  $('aviso').textContent=dono?'Modo coordenação: você vê e edita tudo desta unidade.':'A agenda se atualiza sozinha a cada 30 segundos.';
@@ -236,24 +238,25 @@ function normPeca(id,x){
 }
 
 /* ---------- Abas ---------- */
-const ABAS=[['tcal','cal','vcal'],['tapr','aprovacoes','vapr'],['tpla','plano','vpla'],['tpec','pecas','vpec']];
+const ABAS=[['tcal','cal','vcal'],['tapr','aprovacoes','vapr'],['tpla','plano','vpla'],['tpec','pecas','vpec'],['tpra','praticas','vpra']];
 function mostrar(v){
  view=v;
  for(const[b,k,m]of ABAS){$(m).hidden=v!==k;$(b).classList.toggle('on',v===k);$(b).setAttribute('aria-selected',v===k)}
  $('vnav').style.visibility=v==='cal'?'':'hidden';
- $('vsub').textContent={cal:'Escolha uma data no calendário para solicitar sua aula.',pecas:'Cadastro das peças: o que você altera aqui reajusta o plano na hora.',aprovacoes:'Toda solicitação só vira aula depois da sua aprovação.',plano:'Traçado das peças ao longo do ano letivo.'}[v];
+ $('vsub').textContent={cal:'Escolha uma data no calendário para solicitar sua aula.',pecas:'Cadastro das peças: o que você altera aqui reajusta o plano na hora.',aprovacoes:'Toda solicitação só vira aula depois da sua aprovação.',plano:'Traçado das peças ao longo do ano letivo.',praticas:'Catálogo de práticas: o que você muda aqui aparece na hora para os professores e no traçado das peças.'}[v];
  if(!modoProf)try{history.replaceState(null,'',v==='cal'?location.pathname+location.search:'#'+v)}catch(e){}
  renderTudo();
 }
 for(const[b,k]of ABAS)$(b).addEventListener('click',()=>mostrar(k));
 function renderTudo(){
  if(!uni)return;
- $('tpec').hidden=$('tapr').hidden=$('tpla').hidden=!dono;
+ $('tpec').hidden=$('tapr').hidden=$('tpla').hidden=$('tpra').hidden=!dono;
  const np=aulas.filter(a=>status(a)==='pendente').length;
  $('tcnt').hidden=!np;$('tcnt').textContent=np;
  if(view==='cal'){renderCal();renderDia()}
  else if(view==='pecas')renderPecas();
  else if(view==='plano')renderPlano();
+ else if(view==='praticas')renderPraticas();
  else renderAprov();
 }
 
@@ -555,7 +558,7 @@ function renderPlano(){
   return`<span class="${cls}" title="${esc(P.nome)} · ${PL.CICLOS[P.ciclo]||'todos os ciclos'} · ${P.fmt==='H'?'hands-on':'demonstrativa'} · ${P.meta}%">${esc(P.curto)}${r.n>1&&(r.ap||r.pe)?` ${r.ap+r.pe}/${r.n}`:''}</span>`};
  const tIds=['T1','T2','T3','T4'].flatMap(pa=>grupos[pa]||[]).map(p=>p.id);
  let h='<thead><tr><th>Peça</th>'+PL.SEMESTRES.map(S=>`<th>${S.nome} de ${anoPlano} · lado ${S.lado==='R'?'direito':'esquerdo'}</th>`).join('')+'</tr></thead><tbody>';
- h+=`<tr><td><strong>Bancadas</strong><small>hands-on · T1 a T4 juntas</small></td>${PL.SEMESTRES.map(S=>`<td><div class="chips">${[...PL.BANC.A,...PL.BANC.B].map(([s])=>chip(s,tIds,S.id)).join('')}</div></td>`).join('')}</tr>`;
+ h+=`<tr><td><strong>Bancadas</strong><small>hands-on · T1 a T4 juntas</small></td>${PL.SEMESTRES.map(S=>`<td><div class="chips">${PL.passosDoPapel('T1',S.id).filter(i=>i.trilha==='banc').map(i=>chip(i.s,tIds,S.id)).join('')||'<span>—</span>'}</div></td>`).join('')}</tr>`;
  for(const pa of ['T1','T2','T3','T4','CORPO','MS','MI','CAB']){
   const ps=grupos[pa]||[],ids=ps.map(p=>p.id),P=PL.PAPEIS[pa];
   h+=`<tr><td><strong>${esc(P.nome)}</strong><small>${ps.length?ps.map(p=>esc(p.codigo)).join(', '):'sem peça'}</small><small>${esc(P.desc)}</small></td>`;
@@ -663,6 +666,79 @@ $('pdel').addEventListener('click',async()=>{
   pecas=pecas.filter(p=>p.id!==pEdit.id);recalcPapeis();renderTudo();carregarDados();
   $('dpec').close();toast('Peça excluída. O plano foi reajustado.');
  }catch(e){$('perr').textContent='Não foi possível excluir agora.'}
+});
+
+/* ---------- Catálogo de práticas (somente a coordenação; vale para todas as unidades) ---------- */
+let catDB=[],catErro=false,prEdit=null,prDelArmado=false;
+const LANE_NOME=k=>k==='BANC'?'Bancada (T1 a T4 juntos)':PL.PAPEIS[k].nome+' · '+PL.PAPEIS[k].desc;
+const LANE_CURTO=k=>k==='BANC'?'Bancada':PL.PAPEIS[k].nome;
+opts($('prrank'),Object.entries(PL.ETAPAS).map(([k,n])=>[k,k==='9'?n+' (não segue a ordem)':k+' · '+n]));
+function resumoTracado(r){
+ const m=new Map();for(const t of r.tracado){if(!m.has(t.p))m.set(t.p,new Set());m.get(t.p).add(t.sem)}
+ return PL.LANES.filter(k=>m.has(k)).map(k=>{const ss=[...m.get(k)].sort();return`${LANE_CURTO(k)} ${ss.length===2?'1º e 2º':ss[0]+'º'}`}).join(' · ');
+}
+function renderPraticas(){
+ const cat=PL.catalogoAtual(),q=$('prbusca').value.trim().toLowerCase(),fc=$('prciclo').value;
+ const at=cat.filter(r=>r.ativo).length;
+ $('prresumo').textContent=`${cat.length} práticas · ${at} ativa${at===1?'':'s'}${cat.length-at?` · ${cat.length-at} arquivada${cat.length-at===1?'':'s'}`:''} · valem para todas as unidades`;
+ const ordC={BAS:1,CLI:2,INT:3,ALL:4};
+ const lst=cat.filter(r=>(!fc||r.ciclo===fc)&&(!q||r.nome.toLowerCase().includes(q)||r.curto.toLowerCase().includes(q)))
+  .sort((a,b)=>(b.ativo-a.ativo)||ordC[a.ciclo]-ordC[b.ciclo]||a.rank-b.rank||a.ordem-b.ordem);
+ $('prtb').innerHTML=lst.length?lst.map(r=>{const tr=resumoTracado(r);
+  return`<tr${r.ativo?'':' class="arq"'}><td class="c1"><strong>${esc(r.nome)}</strong><div class="obs">${esc(r.curto)} · etapa ${r.rank===9?'anatomia':r.rank+' ('+esc(PL.ETAPAS[r.rank]||'')+')'}${r.ativo?'':' · <b>arquivada</b>'}</div></td><td class="c2">${esc(PL.CICLOS[r.ciclo]||'Todos os ciclos')}</td><td class="c3">${r.fmt==='H'?'Hands-on':'Demonstrativa'} · ${r.meta}%</td><td class="c4">${tr?esc(tr):'<span class="obs" style="color:var(--pend)">fora do traçado: não aparece para os professores</span>'}</td><td class="c5"><button class="btn" data-pr="${esc(r.id)}">Editar</button></td></tr>`}).join('')
+  :`<tr><td colspan="5" class="obs" style="text-align:center;padding:28px">Nenhuma prática encontrada.</td></tr>`;
+ $('prnota').innerHTML=catErro?'<strong style="color:var(--rec)">O banco ainda não tem o catálogo de práticas.</strong> O app está usando as práticas da síntese. Rode no Supabase o arquivo banco/atualizacao-banco.sql para poder editar.':'Somente você vê esta aba. Mudanças valem na hora para todas as unidades: nas opções do professor, no traçado das peças e nas práticas liberadas por peça. Aulas já marcadas guardam o nome da prática da época.';
+}
+$('prbusca').addEventListener('input',renderPraticas);$('prciclo').addEventListener('change',renderPraticas);
+$('prtb').addEventListener('click',e=>{const b=e.target.closest('[data-pr]');if(b)abrirPratica(b.dataset.pr)});
+$('prnova').addEventListener('click',()=>abrirPratica());
+$('prcan').addEventListener('click',()=>$('dpra').close());
+function abrirPratica(id){
+ const r=id?PL.catalogoAtual().find(x=>x.id===id):null;prEdit=r;prDelArmado=false;
+ $('prtit').textContent=r?'Editar prática':'Nova prática';
+ $('prnome').value=r?.nome||'';$('prcurto').value=r&&r.curto!==r.nome?r.curto:'';$('prcic').value=r?.ciclo||'CLI';$('prfmt').value=r?.fmt||'H';
+ $('prmeta').value=r?r.meta:4;$('prrank').value=String(r?.rank||2);$('prterr').value=r?.terr||'l';$('prrev').checked=!!r?.reveza;$('prativo').checked=r?r.ativo:true;
+ const tem=(k,sem)=>!!r?.tracado.some(t=>t.p===k&&t.sem===sem);
+ $('prtr').innerHTML=`<div class="trh"><span></span><span>1º sem.</span><span>2º sem.</span></div>`+PL.LANES.map(k=>`<div class="trl"><span>${esc(LANE_NOME(k))}</span>${[1,2].map(sem=>`<label><input type="checkbox" data-l="${k}" data-s="${sem}"${tem(k,sem)?' checked':''} aria-label="${esc(LANE_CURTO(k))}, ${sem}º semestre"></label>`).join('')}</div>`).join('');
+ const usos=r?aulas.filter(a=>a.passo===r.id).length:0;
+ $('prsub').textContent='Vale para todas as unidades.'+(r&&usos?` Usada em ${usos} aula${usos>1?'s':''} desta unidade.`:'');
+ $('prerr').textContent='';$('prdel').hidden=!r;$('prdel').textContent='Excluir';
+ $('dpra').showModal();$('prnome').focus();
+}
+$('prform').addEventListener('submit',async e=>{e.preventDefault();
+ const nome=$('prnome').value.trim();if(!nome){$('prerr').textContent='Informe o nome da prática.';return}
+ const meta=+$('prmeta').value;if(!(meta>=0&&meta<=100)){$('prerr').textContent='O desgaste precisa ficar entre 0 e 100%.';return}
+ const ciclo=$('prcic').value,rank=+$('prrank').value;
+ if(PL.catalogoAtual().some(x=>x.id!==prEdit?.id&&x.nome.toLowerCase()===nome.toLowerCase()&&x.ciclo===ciclo)){$('prerr').textContent='Já existe uma prática com esse nome neste ciclo.';return}
+ const id=prEdit?.id||('p'+Date.now().toString(36));
+ const marc=[...$('prtr').querySelectorAll('input:checked')].map(i=>({p:i.dataset.l,sem:+i.dataset.s}));
+ /* mantém a posição do que já existia; o que é novo entra pela etapa de invasividade */
+ const tracado=marc.map(({p,sem})=>{const old=prEdit?.tracado.find(t=>t.p===p&&t.sem===sem);if(old&&prEdit.rank===rank)return old;const np=PL.posicaoNova(p,sem,rank,id);return{p,sem,fase:np.fase,pos:np.pos}});
+ const cat=PL.catalogoAtual();
+ const row={id,nome,curto:$('prcurto').value.trim()||nome,ciclo,fmt:$('prfmt').value,meta:Math.round(meta),terr:$('prterr').value,rank,reveza:$('prrev').checked,ativo:$('prativo').checked,
+  ordem:prEdit?.ordem??(Math.max(0,...cat.map(x=>x.ordem))+1),tracado,atualizado_em:new Date().toISOString()};
+ $('prok').disabled=true;
+ try{
+  /* banco ainda sem catálogo: grava primeiro as práticas da síntese, para nada sumir */
+  if(!catDB.length){const r0=await sb.from('praticas').upsert(cat.filter(x=>x.id!==id).map(({anat,...x})=>x));if(r0.error)throw r0.error}
+  const r=await sb.from('praticas').upsert(row);if(r.error)throw r.error;
+  $('dpra').close();toast(prEdit?'Prática atualizada.':'Prática cadastrada. Ela já aparece para os professores nas peças marcadas.');
+  await carregarDados();
+ }catch(err){$('prerr').textContent=/relation .*praticas|praticas.*does not exist|schema cache/i.test(err?.message||'')?'O banco ainda não tem o catálogo de práticas: rode banco/atualizacao-banco.sql no Supabase.':msgErro(err)}
+ finally{$('prok').disabled=false}
+});
+$('prdel').addEventListener('click',async()=>{
+ if(!prDelArmado){prDelArmado=true;$('prdel').textContent='Confirmar exclusão';return}
+ try{
+  const u=await sb.from('aulas').select('id').eq('passo',prEdit.id);if(u.error)throw u.error;
+  if(!catDB.length){const r0=await sb.from('praticas').upsert(PL.catalogoAtual().map(({anat,...x})=>x));if(r0.error)throw r0.error}
+  let r;
+  if((u.data||[]).length){r=await sb.from('praticas').update({ativo:false,atualizado_em:new Date().toISOString()}).eq('id',prEdit.id)}
+  else r=await sb.from('praticas').delete().eq('id',prEdit.id);
+  if(r.error)throw r.error;
+  $('dpra').close();toast((u.data||[]).length?'A prática tem aulas no histórico: foi arquivada (não aparece mais para os professores).':'Prática excluída.');
+  await carregarDados();
+ }catch(e){$('prerr').textContent=msgErro(e)}
 });
 
 /* ---------- Gerenciar unidades ---------- */

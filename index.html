@@ -80,6 +80,7 @@
      <button id="tapr" role="tab" aria-selected="false" hidden>Aprovações<span class="cnt" id="tcnt" hidden></span></button>
      <button id="tpla" role="tab" aria-selected="false" hidden>Plano do ano</button>
      <button id="tpec" role="tab" aria-selected="false" hidden>Peças da unidade</button>
+     <button id="tpra" role="tab" aria-selected="false" hidden>Práticas</button>
     </div>
    </div>
    <div class="nav" id="vnav">
@@ -164,6 +165,20 @@
    <p class="nota" id="pnota"></p>
   </section>
  </main>
+ <main class="wrap" id="vpra" hidden>
+  <section class="card pec">
+   <div class="pec-h">
+    <div><h2>Práticas</h2><p id="prresumo"></p></div>
+    <button class="btn pri" id="prnova">Nova prática</button>
+   </div>
+   <div class="filtros">
+    <input id="prbusca" type="search" placeholder="Buscar prática" aria-label="Buscar prática">
+    <select id="prciclo" aria-label="Filtrar por ciclo"><option value="">Todos os ciclos</option><option value="BAS">Básico</option><option value="CLI">Clínico</option><option value="INT">Internato</option><option value="ALL">Aberta a todos os ciclos</option></select>
+   </div>
+   <table class="tab stack"><thead><tr><th>Prática</th><th>Ciclo</th><th>Formato · desgaste</th><th>Onde entra no traçado</th><th></th></tr></thead><tbody id="prtb"></tbody></table>
+   <p class="nota" id="prnota"></p>
+  </section>
+ </main>
  <footer class="wrap">IDOMED · Instituto de Educação Médica &nbsp;·&nbsp; ITC · Instituto de Treinamento em Cadáveres</footer>
 </div>
 
@@ -245,6 +260,38 @@
    <span class="sp"></span>
    <button type="button" class="btn" id="pcan">Cancelar</button>
    <button type="submit" class="btn pri" id="pok">Salvar</button>
+  </div>
+ </form>
+</dialog>
+
+<!-- Diálogo: prática (catálogo) -->
+<dialog id="dpra">
+ <div class="dh"><div><h3 id="prtit">Nova prática</h3><p id="prsub">Vale para todas as unidades.</p></div></div>
+ <form id="prform" novalidate>
+  <label>Nome da prática<input id="prnome" required maxlength="140" placeholder="Ex.: Cricotireoidostomia por punção" autocomplete="off"></label>
+  <div class="row">
+   <label>Nome curto <small>(aparece no plano)</small><input id="prcurto" maxlength="40" placeholder="Ex.: Crico punção" autocomplete="off"></label>
+   <label>Ciclo<select id="prcic"><option value="BAS">Básico</option><option value="CLI">Clínico</option><option value="INT">Internato</option><option value="ALL">Aberta a todos os ciclos</option></select></label>
+  </div>
+  <div class="row">
+   <label>Formato<select id="prfmt"><option value="H">Hands-on</option><option value="D">Demonstrativa</option></select></label>
+   <label>Desgaste por peça (%)<input id="prmeta" type="number" min="0" max="100" step="1" value="4"></label>
+  </div>
+  <div class="row">
+   <label>Etapa de invasividade<select id="prrank"></select></label>
+   <label>Território no torso<select id="prterr"><option value="l">Lado (direito no 1º sem., esquerdo no 2º)</option><option value="m">Linha média</option></select></label>
+  </div>
+  <label class="chk"><input type="checkbox" id="prrev"> Demonstração em 1 MMSS e 1 MMII, revezados entre os semestres</label>
+  <p class="sec">Onde entra no traçado</p>
+  <p class="dica">Marque as peças e os semestres em que a prática acontece. Uma posição nova entra depois das práticas de etapa igual ou menos invasiva; as que já existiam mantêm a ordem. Sem nenhuma marcação, a prática não aparece para os professores.</p>
+  <div class="trsel" id="prtr"></div>
+  <label class="chk"><input type="checkbox" id="prativo" checked> Prática ativa (desmarque para arquivar sem apagar o histórico)</label>
+  <p class="err" id="prerr" role="alert"></p>
+  <div class="acts">
+   <button type="button" class="btn del" id="prdel" hidden>Excluir</button>
+   <span class="sp"></span>
+   <button type="button" class="btn" id="prcan">Cancelar</button>
+   <button type="submit" class="btn pri" id="prok">Salvar</button>
   </div>
  </form>
 </dialog>

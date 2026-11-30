@@ -52,8 +52,9 @@ const PASSOS={
  anAbd:{nome:'Anatomia: dissecção de abdome, pelve e mediastino',curto:'Anatomia: abdome, pelve, mediastino',ciclo:'ALL',fmt:'D',meta:0,terr:'m',rank:9,anat:true}
 };
 
-/* Bancadas hands-on: as mesmas aulas para T1 a T4 (todas as peças ao mesmo tempo) */
-const BANC={A:[['usA',1],['sngC',2],['sngI',3],['catC',4]],B:[['ptI',1],['iotC',2],['avcC',3],['iotI',4],['avcI',5]]};
+/* Bancadas hands-on: as mesmas aulas para T1 a T4 (todas as peças ao mesmo tempo), por semestre e fase */
+const BANC_A=[['usA',1],['sngC',2],['sngI',3],['catC',4]],BANC_B=[['ptI',1],['iotC',2],['avcC',3],['iotI',4],['avcI',5]];
+const BANC={1:{A:BANC_A.map(x=>[...x]),B:BANC_B.map(x=>[...x])},2:{A:BANC_A.map(x=>[...x]),B:BANC_B.map(x=>[...x])}};
 
 /* Papéis das peças no plano e o traçado próprio de cada um em cada janela ([passo, posição]) */
 const PAPEIS={
@@ -77,6 +78,55 @@ const PAPEIS={
  FORA:{nome:'Fora do plano',desc:'Não usada no plano',tipo:'outro',banc:false,unico:false,w1:[],w2:[],w3:[],w4:[]}
 };
 const ORDEM_PAPEIS=['T1','T2','T3','T4','CORPO','MS','MI','CAB','RES','FORA'];
+/* papéis que podem receber práticas no traçado ('BANC' = bancada, T1 a T4 juntos) */
+const LANES=['BANC','T1','T2','T3','T4','CORPO','MS','MI','CAB'];
+const FASE={1:{A:'w1',B:'w2'},2:{A:'w3',B:'w4'}};
+for(const k of Object.keys(PASSOS)){PASSOS[k].ativo=true}
+
+/* ---------- Catálogo de práticas (editável pela coordenação) ----------
+   Linha do catálogo: {id,nome,curto,ciclo,fmt,meta,terr,rank,reveza,ativo,ordem,tracado:[{p,sem,fase,pos}]} */
+function catalogoAtual(){
+ const keys=Object.keys(PASSOS),out=[];
+ keys.forEach((k,i)=>{const P=PASSOS[k],tr=P._tr?P._tr.map(t=>({...t})):[];
+  if(!P._tr)for(const sem of [1,2])for(const fase of ['A','B']){
+   for(const[s,pos]of BANC[sem][fase])if(s===k)tr.push({p:'BANC',sem,fase,pos});
+   for(const pa of LANES.slice(1))for(const[s,pos]of PAPEIS[pa][FASE[sem][fase]])if(s===k)tr.push({p:pa,sem,fase,pos})}
+  out.push({id:k,nome:P.nome,curto:P.curto||P.nome,ciclo:P.ciclo,fmt:P.fmt,meta:P.meta,terr:P.terr,rank:P.rank,reveza:!!P.reveza,ativo:P.ativo!==false,ordem:P.ordem??i+1,tracado:tr})});
+ return out;
+}
+const PADRAO=catalogoAtual();
+const catalogoPadrao=()=>JSON.parse(JSON.stringify(PADRAO));
+function normPratica(r){
+ const rank=ETAPAS[+r.rank]?+r.rank:2;
+ return{id:String(r.id),nome:String(r.nome||'').trim()||'Prática',curto:String(r.curto||'').trim()||String(r.nome||'').trim(),
+  ciclo:['BAS','CLI','INT','ALL'].includes(r.ciclo)?r.ciclo:'ALL',fmt:r.fmt==='H'?'H':'D',meta:Math.max(0,Math.min(100,+r.meta||0)),
+  terr:r.terr==='m'?'m':'l',rank,reveza:!!r.reveza,anat:rank===9,ativo:r.ativo!==false,ordem:+r.ordem||0,
+  tracado:(Array.isArray(r.tracado)?r.tracado:[]).filter(t=>t&&LANES.includes(t.p)&&[1,2].includes(+t.sem)).map(t=>({p:t.p,sem:+t.sem,fase:t.fase==='B'?'B':'A',pos:+t.pos||0}))};
+}
+/* troca o catálogo em uso (os objetos são alterados no lugar, então quem já tem PASSOS/PAPEIS vê a mudança) */
+function aplicarCatalogo(rows){
+ const lst=(rows&&rows.length?rows:PADRAO).map(normPratica).sort((a,b)=>a.ordem-b.ordem||a.id.localeCompare(b.id));
+ for(const k of Object.keys(PASSOS))delete PASSOS[k];
+ for(const pa of LANES.slice(1))for(const w of ['w1','w2','w3','w4'])PAPEIS[pa][w]=[];
+ for(const sem of [1,2])BANC[sem]={A:[],B:[]};
+ for(const r of lst){
+  const{tracado,...P}=r;PASSOS[r.id]={...P,_tr:tracado};
+  if(!r.ativo)continue;
+  for(const t of tracado){if(t.p==='BANC')BANC[t.sem][t.fase].push([r.id,t.pos]);else PAPEIS[t.p][FASE[t.sem][t.fase]].push([r.id,t.pos])}
+ }
+ for(const sem of [1,2])for(const f of ['A','B'])BANC[sem][f].sort((a,b)=>a[1]-b[1]);
+ for(const pa of LANES.slice(1))for(const w of ['w1','w2','w3','w4'])PAPEIS[pa][w].sort((a,b)=>a[1]-b[1]);
+ return lst;
+}
+/* posição de uma prática nova num traçado: depois das práticas de etapa igual ou menos invasiva */
+function posicaoNova(papel,sem,rank,ignorar){
+ const lane=papel==='BANC'?BANC[sem]:{A:PAPEIS[papel][FASE[sem].A],B:PAPEIS[papel][FASE[sem].B]};
+ const it=[...lane.A.map(([s,pos])=>({s,pos,fase:'A',ef:pos})),...lane.B.map(([s,pos])=>({s,pos,fase:'B',ef:pos+100}))].filter(i=>i.s!==ignorar&&PASSOS[i.s]).sort((a,b)=>a.ef-b.ef);
+ const antes=it.filter(i=>+rank===9||(!PASSOS[i.s].anat&&PASSOS[i.s].rank<=+rank));
+ if(!antes.length){const prim=it.find(i=>i.fase==='A');return{fase:'A',pos:prim?prim.pos-1:1}}
+ const ult=antes[antes.length-1],prox=it.find(i=>i.ef>ult.ef&&i.fase===ult.fase);
+ return{fase:ult.fase,pos:prox?(ult.pos+prox.pos)/2:ult.pos+1};
+}
 const TETO={torso:100,membro:100,cabeca:100};
 /* Tempo médio para tirar do freezer antes da aula (horas), por segmento da peça */
 const DESCONGELAMENTO={'Membro superior':24,'Membro inferior':24,'Cabeça':48,'Torso com cabeça':72,'Torso com membros':72};
@@ -96,7 +146,7 @@ function diasDescongelando(data,inicio,segmentos){
 function trilhas(papel,sem){
  const P=PAPEIS[papel],S=SEMESTRES.find(x=>x.id===+sem);if(!P||!S)return[];
  const out=[];
- if(P.banc)out.push({trilha:'banc',itens:[...BANC.A.map(([s,pos])=>({s,pos,fase:'A'})),...BANC.B.map(([s,pos])=>({s,pos:pos+100,fase:'B'}))]});
+ const B=BANC[S.id];if(P.banc&&(B.A.length||B.B.length))out.push({trilha:'banc',itens:[...B.A.map(([s,pos])=>({s,pos,fase:'A'})),...B.B.map(([s,pos])=>({s,pos:pos+100,fase:'B'}))]});
  const esp=[...(P[S.fases[0]]||[]).map(([s,pos])=>({s,pos,fase:'A'})),...(P[S.fases[1]]||[]).map(([s,pos])=>({s,pos:pos+100,fase:'B'}))];
  if(esp.length)out.push({trilha:'esp',itens:esp});
  return out;
@@ -160,5 +210,5 @@ function atribuir(pecas){
  return{papeis:res,avisos};
 }
 
-g.PLANO={DESCONGELAMENTO,horasDescong,diasDescongelando,CICLOS,ETAPAS,SEMESTRES,semestreDe,PASSOS,BANC,PAPEIS,ORDEM_PAPEIS,TETO,trilhas,passosDoPapel,temPasso,antecessores,sucessores,desgaste,ideal,atribuir};
+g.PLANO={LANES,catalogoAtual,catalogoPadrao,aplicarCatalogo,posicaoNova,normPratica,DESCONGELAMENTO,horasDescong,diasDescongelando,CICLOS,ETAPAS,SEMESTRES,semestreDe,PASSOS,BANC,PAPEIS,ORDEM_PAPEIS,TETO,trilhas,passosDoPapel,temPasso,antecessores,sucessores,desgaste,ideal,atribuir};
 })(typeof window!=='undefined'?window:globalThis);

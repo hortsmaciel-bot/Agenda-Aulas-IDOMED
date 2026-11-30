@@ -394,3 +394,16 @@ input:focus,select:focus,textarea:focus{border-color:var(--teal);outline:none;bo
 .prat label input{width:16px;height:16px;margin:2px 0 0;accent-color:var(--pri);flex:none}
 .prat em{font-style:normal;font-size:11px;font-weight:600;color:var(--teal);background:var(--soft);padding:1px 6px;border-radius:6px;margin-left:4px}
 .obs.off{color:var(--pend)}
+
+/* catálogo de práticas */
+.tab tr.arq td{opacity:.6}
+.trsel{display:grid;gap:2px;border:1px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--paper)}
+.trsel .trh,.trsel .trl{display:grid;grid-template-columns:minmax(0,1fr) 64px 64px;align-items:center;gap:8px}
+.trsel .trh span{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--gold);text-align:center}
+.trsel .trl{padding:5px 0;border-top:1px solid var(--line)}
+.trsel .trl>span{font-size:13.5px;color:var(--ink)}
+.trsel label{display:flex;justify-content:center;cursor:pointer}
+.trsel input{width:18px;height:18px;accent-color:var(--pri);margin:0}
+#vpra{display:block}
+#vpra .tab td.c4{font-size:13.5px;color:var(--mute)}
+@media(max-width:600px){#prtb .c4{grid-column:1;grid-row:4;justify-self:start}#prtb .c5{grid-row:1/5}}
