@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agenda de Aulas Práticas · IDOMED</title>
+<link rel="icon" href="logo-itc.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500&family=Inter:wght@300;400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ENTRADA: escolha da unidade (futura tela de login) -->
+<section id="entrada">
+ <div class="wrap brands">
+  <span><img src="logo-idomed-claro.png" alt="IDOMED — Instituto de Educação Médica"></span>
+  <span class="sep" aria-hidden="true"></span>
+  <span class="itc"><img src="logo-itc-claro.png" alt="ITC — Instituto de Treinamento em Cadáveres"></span>
+  <span class="tag">Laboratório de anatomia<br>Agendamento de aulas práticas</span>
+ </div>
+ <div class="wrap ent">
+  <div>
+   <h1>Agenda de aulas práticas</h1>
+   <p class="lead">Reserve o laboratório para a sua prática em poucos passos. Cada unidade tem a sua própria agenda, as suas peças e o seu calendário de feriados.</p>
+   <ol class="passos">
+    <li><span>1</span>Escolha o estado, a cidade e a unidade</li>
+    <li><span>2</span>Clique na data e solicite a aula</li>
+    <li><span>3</span>Aguarde a aprovação da coordenação</li>
+   </ol>
+  </div>
+  <div class="card sel-card" id="scard">
+   <h2>Escolha sua unidade</h2>
+   <p class="sub" id="esub">Carregando unidades…</p>
+   <form id="fent" novalidate>
+    <div class="row uf">
+     <label>Estado<select id="euf"></select></label>
+     <label>Cidade<select id="ecid"></select></label>
+    </div>
+    <label>Unidade<select id="eun"></select></label>
+    <p class="err" id="eerr" role="alert"></p>
+    <button class="btn pri" id="eok" type="submit">Acessar agenda</button>
+   </form>
+   <div class="ent-rodape">
+    <span id="erod"></span>
+    <button class="link" id="eadm" hidden>Gerenciar unidades</button>
+   </div>
+  </div>
+  <div class="card sel-card" id="lcard" hidden>
+   <h2 id="ltit">Acesso da coordenação</h2>
+   <p class="sub" id="lsub">Entre com o e-mail e a senha da coordenação.</p>
+   <form id="lform" novalidate>
+    <label id="lle">E-mail<input id="lemail" type="email" autocomplete="username" inputmode="email"></label>
+    <label id="lls">Senha<input id="lsenha" type="password" autocomplete="current-password"></label>
+    <p class="err" id="lerr" role="alert"></p>
+    <button class="btn pri" id="lok" type="submit">Entrar</button>
+   </form>
+   <div class="ent-rodape"><span>Somente para a coordenação.</span><button class="link" id="lesq" type="button">Esqueci minha senha</button></div>
+  </div>
+ </div>
+</section>
+
+<!-- AGENDA -->
+
+<div id="agenda" hidden>
+ <div class="band">
+  <div class="wrap brands">
+   <span><img src="logo-idomed-claro.png" alt="IDOMED — Instituto de Educação Médica"></span>
+   <span class="sep" aria-hidden="true"></span>
+   <span class="itc"><img src="logo-itc-claro.png" alt="ITC — Instituto de Treinamento em Cadáveres"></span>
+   <span class="tag">Laboratório de anatomia<br>Agendamento de aulas práticas</span>
+  </div>
+  <div class="wrap top">
+   <div>
+    <div class="unid"><strong id="unome"></strong><span class="modo" id="umodo" hidden>Modo coordenação</span><button id="trocar">Trocar unidade</button><button id="sair" hidden>Sair</button></div>
+    <h1>Agenda de aulas práticas</h1>
+    <p id="vsub">Escolha uma data no calendário para solicitar sua aula.</p>
+    <div class="tabs" role="tablist" aria-label="Seções" id="tabs">
+     <button id="tcal" class="on" role="tab" aria-selected="true">Calendário</button>
+     <button id="tapr" role="tab" aria-selected="false" hidden>Aprovações<span class="cnt" id="tcnt" hidden></span></button>
+     <button id="tpla" role="tab" aria-selected="false" hidden>Plano do semestre</button>
+     <button id="tpec" role="tab" aria-selected="false" hidden>Peças da unidade</button>
+    </div>
+   </div>
+   <div class="nav" id="vnav">
+    <button class="ib" id="ant" aria-label="Mês anterior"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <span class="mes" id="mes" aria-live="polite"></span>
+    <button class="ib" id="prox" aria-label="Próximo mês"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg></button>
+    <button class="ghost" id="hoje">Hoje</button>
+   </div>
+  </div>
+ </div>
+
+ <main class="wrap" id="vcal">
+  <section class="card cal" aria-label="Calendário">
+   <div class="dow"><div>Dom</div><div>Seg</div><div>Ter</div><div>Qua</div><div>Qui</div><div>Sex</div><div>Sáb</div></div>
+   <div class="grid" id="grid"></div>
+   <div class="leg" id="leg">
+    <span><i style="background:var(--teal)"></i>Hoje</span>
+    <span style="color:var(--ok)"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3.2L13 5"/></svg>Data reservada (aula aprovada)</span>
+    <span style="color:var(--pend)"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.6"/></svg>Data em avaliação pela coordenação</span>
+    <span style="color:#3f7fb0"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 1.5v13M2.4 4.8l11.2 6.4M2.4 11.2l11.2-6.4M6.3 2.6L8 4.2l1.7-1.6M6.3 13.4L8 11.8l1.7 1.6"/></svg>Início de janela (descongelamento)</span>
+    <span><i style="background:repeating-linear-gradient(45deg,transparent 0 3px,var(--mute) 3px 4px);border:1px solid var(--line)"></i>Fora das janelas: sem agendamento</span>
+    <span><i style="background:var(--goldbg);border:1px solid var(--gold)"></i>Feriado: bloqueado</span>
+    <span><i style="background:repeating-linear-gradient(135deg,transparent 0 3px,var(--mute) 3px 4px);border:1px solid var(--line)"></i>Segunda-feira: sob consulta</span>
+   </div>
+  </section>
+  <aside class="card" aria-live="polite">
+   <p class="eyebrow" id="deye"></p>
+   <h2 id="dtit"></h2>
+   <p class="sub" id="dsub"></p>
+   <div id="dcorpo"></div>
+   <button class="btn pri" id="nova">Solicitar aula neste dia</button>
+   <div class="prox"><h3>Próximos feriados</h3><ul id="proxfer"></ul></div>
+   <div class="lprof" id="lprof" hidden><strong>Link dos professores</strong>Envie este endereço: eles verão só o calendário e poderão solicitar aulas.<code id="lprofurl"></code><button class="btn" id="lprofcp" type="button">Copiar link</button></div>
+   <p class="aviso" id="aviso"></p>
+  </aside>
+ </main>
+
+ <main class="wrap" id="vapr" hidden>
+  <section class="card apr">
+   <div class="apr-h">
+    <div><h2>Aprovação de agendamentos</h2><p id="arsumo"></p></div>
+    <div class="seglist" id="afilt" role="group" aria-label="Filtrar solicitações">
+     <button data-f="pendente" class="on">Pendentes</button><button data-f="aprovada">Aprovadas</button><button data-f="recusada">Recusadas</button>
+    </div>
+   </div>
+   <ul class="reqs" id="areqs"></ul>
+  </section>
+ </main>
+
+ <main class="wrap" id="vpla" hidden>
+  <section class="card pla">
+   <div>
+    <h2>Plano do semestre</h2>
+    <p class="sub">Práticas selecionadas e traçado das peças (síntese ITC × IDOMED), ajustados às peças desta unidade. Tudo aqui vale na hora para as solicitações dos professores.</p>
+   </div>
+   <div>
+    <div class="ttl"><div><h3>Janelas de descongelamento</h3><p class="sub">Os professores só conseguem solicitar aulas dentro destas datas.</p></div><button class="btn pri" id="jsalvar">Salvar janelas</button></div>
+    <div class="jan" id="jan"></div>
+    <p class="err" id="jerr" role="alert"></p>
+   </div>
+   <div>
+    <h3>Peças no plano</h3>
+    <p class="sub">Distribuição automática pelas peças cadastradas. Se você cadastrar, excluir ou mudar uma peça, o plano se reajusta sozinho. Para fixar um papel, edite a peça na aba Peças da unidade.</p>
+    <ul class="ajs" id="ajs"></ul>
+   </div>
+   <div>
+    <h3>Traçado das peças</h3>
+    <p class="sub">Do menos para o mais invasivo em cada janela. A barra compara o desgaste real (aulas aprovadas) com a meta do protocolo ao fim da janela.</p>
+    <div class="leg2"><span><i class="lh"></i>Hands-on</span><span><i style="background:var(--paper)"></i>Demonstração</span><span><i style="background:var(--pendbg);border-color:var(--pend)"></i>Solicitada</span><span><i style="background:var(--okbg);border-color:var(--ok)"></i>Aprovada</span><span><i style="background:var(--gold);width:3px"></i>Meta ao fim da janela</span></div>
+    <div class="scroll" style="margin-top:12px"><table class="trc" id="trc"></table></div>
+   </div>
+  </section>
+ </main>
+
+ <main class="wrap" id="vpec" hidden>
+  <section class="card pec">
+   <div class="pec-h">
+    <div><h2>Peças da unidade</h2><p id="presumo"></p></div>
+    <button class="btn pri" id="pnova">Cadastrar peça</button>
+   </div>
+   <div class="resumo" id="pseg"></div>
+   <div class="filtros">
+    <input id="pbusca" type="search" placeholder="Buscar pelo código" aria-label="Buscar pelo código">
+    <select id="psexo" aria-label="Filtrar por sexo"><option value="">Todos os sexos</option><option>Feminino</option><option>Masculino</option></select>
+   </div>
+   <table class="tab stack"><thead><tr><th>Código final</th><th>Segmento</th><th>Papel no plano</th><th>Situação</th><th></th></tr></thead><tbody id="ptb"></tbody></table>
+   <p class="nota" id="pnota"></p>
+  </section>
+ </main>
+ <footer class="wrap">IDOMED · Instituto de Educação Médica &nbsp;·&nbsp; ITC · Instituto de Treinamento em Cadáveres</footer>
+</div>
+
+<!-- Diálogo: solicitar aula -->
+<dialog id="dlg">
+ <div class="dh"><div><h3 id="ftit">Solicitar aula</h3><p id="fdata"></p></div></div>
+ <form id="form" novalidate>
+  <label>Nome do professor<input id="fprof" autocomplete="name" required maxlength="80"></label>
+  <div class="row">
+   <label>Ciclo<select id="fciclo"></select></label>
+   <label>Turma<input id="fturma" required maxlength="80" placeholder="Ex.: 5º período – Turma B"></label>
+  </div>
+  <div class="row">
+   <label>Início da aula<input id="fini" type="time" step="300" required></label>
+   <label>Término da aula<input id="ffim" type="time" step="300" required></label>
+  </div>
+  <label>Prática<select id="fpasso"></select></label>
+  <p class="dica" id="fdica"></p>
+  <fieldset class="pf"><legend>Peças para a aula · <b id="fpcount">nenhuma selecionada</b></legend>
+   <div class="pgrid" id="fplist"></div>
+  </fieldset>
+  <div class="avs" id="favs" hidden></div>
+  <p class="err" id="ferr" role="alert"></p>
+  <div class="acts">
+   <button type="button" class="btn del" id="fdel" hidden>Excluir</button>
+   <span class="sp"></span>
+   <button type="button" class="btn" id="fcan">Cancelar</button>
+   <button type="submit" class="btn pri" id="fok">Solicitar</button>
+  </div>
+ </form>
+</dialog>
+
+<!-- Diálogo: recusar solicitação -->
+<dialog id="drec">
+ <div class="dh"><div><h3>Recusar solicitação</h3><p id="rsub"></p></div></div>
+ <form id="rform" novalidate>
+  <label>Motivo da recusa <small>(fica registrado só na aba Aprovações)</small><textarea id="rmot" maxlength="300" placeholder="Ex.: Peça em preparo nesta data. Sugerimos quinta-feira."></textarea></label>
+  <p class="err" id="rerr" role="alert"></p>
+  <div class="acts"><span class="sp"></span><button type="button" class="btn" id="rcan">Cancelar</button><button type="submit" class="btn del" id="rok">Recusar solicitação</button></div>
+ </form>
+</dialog>
+
+<!-- Diálogo: peça -->
+<dialog id="dpec">
+ <div class="dh"><div><h3 id="ptit">Cadastrar peça</h3><p id="psub"></p></div></div>
+ <form id="pform" novalidate>
+  <div class="row">
+   <label>Código final<input id="pcod" required maxlength="30" placeholder="Ex.: 0035401" autocomplete="off"></label>
+   <label>Segmento<select id="pseg2"></select></label>
+  </div>
+  <div class="row">
+   <label>Sexo<select id="psx"><option>Feminino</option><option>Masculino</option></select></label>
+   <label>Situação<select id="pst"><option value="disponivel">Disponível para aulas</option><option value="indisponivel">Indisponível</option></select></label>
+  </div>
+  <label>Papel no plano<select id="ppapel"></select></label>
+  <p class="dica" id="ppapeldica"></p>
+  <p class="sec">Períodos em que a peça fica indisponível</p>
+  <div id="pbls" style="display:grid;gap:8px"></div>
+  <div><button type="button" class="btn" id="pbladd">+ Adicionar período</button></div>
+  <label>Observações <small>(opcional)</small><textarea id="pobs" maxlength="300" style="min-height:70px"></textarea></label>
+  <p class="err" id="perr" role="alert"></p>
+  <div class="acts">
+   <button type="button" class="btn del" id="pdel" hidden>Excluir</button>
+   <span class="sp"></span>
+   <button type="button" class="btn" id="pcan">Cancelar</button>
+   <button type="submit" class="btn pri" id="pok">Salvar</button>
+  </div>
+ </form>
+</dialog>
+
+<!-- Diálogo: gerenciar unidades -->
+<dialog id="dadm">
+ <div class="dh"><div><h3 id="atit">Unidades</h3><p id="asub">Cadastre e edite as unidades que usam a agenda.</p></div><button class="x" id="axx" aria-label="Fechar">×</button></div>
+ <div id="alista">
+  <ul class="ulist" id="aul"></ul>
+  <form><div class="acts"><span class="sp"></span><button type="button" class="btn pri" id="anova">Cadastrar unidade</button></div></form>
+ </div>
+ <form id="aform" novalidate hidden>
+  <label>Nome da unidade<input id="anome" required maxlength="80" placeholder="Ex.: IDOMED Barra"></label>
+  <div class="row uf">
+   <label>Estado<select id="auf"></select></label>
+   <label>Cidade<input id="acid" required maxlength="80" placeholder="Ex.: Rio de Janeiro"></label>
+  </div>
+  <label>Feriados estaduais e municipais <small>(um por linha: dia/mês, nome e, se quiser, o tipo)</small>
+   <textarea id="afer" placeholder="20/01 Dia de São Sebastião - Feriado municipal&#10;23/04 Dia de São Jorge - Feriado estadual"></textarea></label>
+  <p class="err" id="aerr" role="alert"></p>
+  <div class="acts">
+   <button type="button" class="btn del" id="adel" hidden>Excluir unidade</button>
+   <span class="sp"></span>
+   <button type="button" class="btn" id="avolta">Voltar</button>
+   <button type="submit" class="btn pri" id="aok">Salvar unidade</button>
+  </div>
+ </form>
+</dialog>
+<div class="toast" id="toast"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script>window.AGENDA_MODO='prof';</script>
+<script src="plano.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+# Site estático: sem etapa de build. Publica a pasta raiz do repositório.
+[build]
+  publish = "."
+
+# /coordenacao abre a página da coordenação (o Netlify também aceita /coordenacao.html)
+[[redirects]]
+  from = "/coordenacao"
+  to = "/coordenacao.html"
+  status = 200
+
+# A página da coordenação não aparece em buscadores
+[[headers]]
+  for = "/coordenacao*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+
+# Sempre carregar a versão mais nova do app após uma atualização
+[[headers]]
+  for = "/*.js"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
