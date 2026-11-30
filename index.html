@@ -101,7 +101,7 @@
     <span style="color:var(--pend)"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.6"/></svg>Data em avaliação pela coordenação</span>
     <span><i style="background:var(--goldbg);border:1px solid var(--gold)"></i>Feriado: bloqueado</span>
     <span><i style="background:repeating-linear-gradient(135deg,transparent 0 3px,var(--mute) 3px 4px);border:1px solid var(--line)"></i>Segunda-feira: sob consulta</span>
-    <span><i style="background:repeating-linear-gradient(135deg,#cfe2f1 0 3px,#f5f9fc 3px 6px);border:1px solid #c9dcec"></i>Peças em descongelamento: sem agendamento</span>
+    <span><i style="background:repeating-linear-gradient(135deg,#cfe2f1 0 3px,#f5f9fc 3px 6px);border:1px solid #c9dcec"></i>Descong.: algumas peças travadas (as demais seguem livres)</span><span><i style="background:repeating-linear-gradient(135deg,#f6dfb5 0 3px,#fdf3e3 3px 6px);border:1px solid #ecd3a6"></i>Descong.?: peças de pedido em avaliação</span>
    </div>
   </section>
   <aside class="card" aria-live="polite">
@@ -136,7 +136,7 @@
    </div>
    <div>
     <h3>Peças no plano</h3>
-    <p class="sub"><strong>Tirar do freezer, em média, com antecedência de:</strong> membros 24 h · cabeça 48 h · torso 72 h. Os dias de descongelamento antes de cada aula aprovada ficam bloqueados para os professores.</p>
+    <p class="sub"><strong>Tirar do freezer, em média, com antecedência de:</strong> membros 24 h · cabeça 48 h · torso 72 h. Nesses dias, só as peças da aula aprovada ficam travadas; as demais seguem livres para agendamento.</p>
     <p class="sub">Distribuição automática pelas peças cadastradas. Se você cadastrar, excluir ou mudar uma peça, o plano se reajusta sozinho. Para fixar um papel, edite a peça na aba Peças da unidade.</p>
     <ul class="ajs" id="ajs"></ul>
    </div>
@@ -231,6 +231,10 @@
   </div>
   <label>Papel no plano<select id="ppapel"></select></label>
   <p class="dica" id="ppapeldica"></p>
+  <p class="sec">Práticas em que esta peça pode ser usada</p>
+  <p class="dica">Desmarque as práticas em que esta peça não deve aparecer para os professores. As marcadas como “no traçado” são as previstas para o papel da peça.</p>
+  <div class="prat-acts"><button type="button" class="btn sm" id="ppall">Marcar todas</button><button type="button" class="btn sm" id="pptr">Só as do traçado</button><button type="button" class="btn sm" id="ppnone">Desmarcar todas</button><span id="ppcnt"></span></div>
+  <div id="pprat" class="prat"></div>
   <p class="sec">Períodos em que a peça fica indisponível</p>
   <div id="pbls" style="display:grid;gap:8px"></div>
   <div><button type="button" class="btn" id="pbladd">+ Adicionar período</button></div>
