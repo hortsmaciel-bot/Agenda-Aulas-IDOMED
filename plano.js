@@ -94,7 +94,33 @@ function catalogoAtual(){
   out.push({id:k,nome:P.nome,curto:P.curto||P.nome,ciclo:P.ciclo,fmt:P.fmt,meta:P.meta,terr:P.terr,rank:P.rank,reveza:!!P.reveza,ativo:P.ativo!==false,ordem:P.ordem??i+1,tracado:tr})});
  return out;
 }
-const PADRAO=catalogoAtual();
+/* práticas que vinham juntas viram práticas separadas (o desgaste é dividido entre elas;
+   as duas juntas somam o desgaste original). Mesmo lugar no traçado. */
+const DIVISOES={
+ inaug:[['inaugT','Toracocentese','Toracocentese demo'],['inaugC','Colecistectomia por videolaparoscopia','Colecistectomia VLP']],
+ catC:[['catCv','Cateterismo vesical de demora','Cateterismo Clín'],['catCt','Toque retal','Toque retal Clín']],
+ uroB:[['uroBa','Avaliação urogenital','SOP aval. urogenital'],['uroBc','Cateterismo intermitente','SOP cat. intermitente']],
+ uroC:[['uroCa','Avaliação urogenital','Aval. urogenital Clín'],['uroCc','Cateterismo intermitente','Cat. intermitente Clín']],
+ uroI:[['uroIa','Avaliação urogenital','Aval. urogenital Int'],['uroIc','Cateterismo intermitente','Cat. intermitente Int']],
+ artJ:[['artJi','Infiltração (joelho)','Infiltração joelho'],['artJa','Artrocentese (joelho)','Artrocentese joelho']],
+ artT:[['artTi','Infiltração (tornozelo)','Infiltração tornozelo'],['artTa','Artrocentese (tornozelo)','Artrocentese tornozelo']],
+ ptB:[['ptBp','Paracentese','Paracentese Bás'],['ptBt','Toracocentese','Toracocentese Bás']],
+ ptC:[['ptCp','Paracentese','Paracentese Clín'],['ptCt','Toracocentese','Toracocentese Clín']],
+ ptI:[['ptIp','Paracentese','Paracentese Int'],['ptIt','Toracocentese','Toracocentese Int']],
+ avcB:[['avcBa','Acesso venoso central','Bases AVC'],['avcBp','Punção venosa central','Bases PVC']],
+ avcI:[['avcIa','Acesso venoso central','AVC Int'],['avcIp','Punção venosa central','PVC Int']],
+ traq:[['traqT','Traqueostomia','Traqueostomia'],['traqC','Cricotireoidostomia','Cricotireoidostomia']],
+ anAbd:[['anAbdA','Anatomia: dissecção do abdome','Anatomia: abdome'],['anAbdP','Anatomia: dissecção da pelve','Anatomia: pelve'],['anAbdM','Anatomia: dissecção do mediastino','Anatomia: mediastino']]
+};
+function dividir(rows){
+ const out=[];
+ for(const r of rows){const d=DIVISOES[r.id];
+  if(!d){out.push(r);continue}
+  for(const[id,nome,curto]of d)out.push({...r,id,nome,curto,meta:Math.round(r.meta/d.length),tracado:r.tracado.map(t=>({...t}))});
+ }
+ return out;
+}
+const PADRAO=dividir(catalogoAtual());
 const catalogoPadrao=()=>JSON.parse(JSON.stringify(PADRAO));
 function normPratica(r){
  const rank=ETAPAS[+r.rank]?+r.rank:2;
@@ -118,6 +144,7 @@ function aplicarCatalogo(rows){
  for(const pa of LANES.slice(1))for(const w of ['w1','w2','w3','w4'])PAPEIS[pa][w].sort((a,b)=>a[1]-b[1]);
  return lst;
 }
+aplicarCatalogo(PADRAO);
 /* posição de uma prática nova num traçado: depois das práticas de etapa igual ou menos invasiva */
 function posicaoNova(papel,sem,rank,ignorar){
  const lane=papel==='BANC'?BANC[sem]:{A:PAPEIS[papel][FASE[sem].A],B:PAPEIS[papel][FASE[sem].B]};
@@ -210,5 +237,5 @@ function atribuir(pecas){
  return{papeis:res,avisos};
 }
 
-g.PLANO={LANES,catalogoAtual,catalogoPadrao,aplicarCatalogo,posicaoNova,normPratica,DESCONGELAMENTO,horasDescong,diasDescongelando,CICLOS,ETAPAS,SEMESTRES,semestreDe,PASSOS,BANC,PAPEIS,ORDEM_PAPEIS,TETO,trilhas,passosDoPapel,temPasso,antecessores,sucessores,desgaste,ideal,atribuir};
+g.PLANO={DIVISOES,LANES,catalogoAtual,catalogoPadrao,aplicarCatalogo,posicaoNova,normPratica,DESCONGELAMENTO,horasDescong,diasDescongelando,CICLOS,ETAPAS,SEMESTRES,semestreDe,PASSOS,BANC,PAPEIS,ORDEM_PAPEIS,TETO,trilhas,passosDoPapel,temPasso,antecessores,sucessores,desgaste,ideal,atribuir};
 })(typeof window!=='undefined'?window:globalThis);

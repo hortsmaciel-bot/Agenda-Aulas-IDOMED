@@ -124,10 +124,12 @@ function recalcPapeis(){
 const papelDe=id=>papeis[id]?.papel||'FORA';
 /* usos de uma peça no plano (aulas não recusadas, com prática do plano).
    O traçado vale por ano letivo: ano = só os usos daquele ano (1º e 2º semestres). */
+/* numa aula com várias práticas, cada peça conta as práticas do traçado dela (se nenhuma estiver no traçado, conta todas) */
+function passosDaPeca(id,passos,sem){if(passos.length<2)return passos;const t=passos.filter(s=>PL.temPasso(papelDe(id),sem,s));return t.length?t:passos}
 function usosDe(id,ignorar,soAprovadas,ano){
- const out=[];for(const a of aulas){if(a.id===ignorar||!a.passo)continue;const st=status(a);if(!ativa(a)||(soAprovadas&&st!=='aprovada'))continue;
+ const out=[];for(const a of aulas){if(a.id===ignorar||!a.passos.length)continue;const st=status(a);if(!ativa(a)||(soAprovadas&&st!=='aprovada'))continue;
   const sd=PL.semestreDe(a.data);if(ano&&sd.ano!==ano)continue;
-  if(a.pecas.some(q=>q.id===id))out.push({s:a.passo,sem:sd.sem,ano:sd.ano,chave:sd.chave,data:a.data,st,id:a.id})}
+  if(a.pecas.some(q=>q.id===id))for(const s of passosDaPeca(id,a.passos,sd.sem))out.push({s,sem:sd.sem,ano:sd.ano,chave:sd.chave,data:a.data,st,id:a.id})}
  return out;
 }
 const anoAtual=()=>PL.semestreDe(hojeIso).ano;
@@ -169,6 +171,16 @@ function avisosPara(data,s,ids,ignorar,hIni){
   if(depois.length)av.push(`${cod}: já recebeu etapa mais invasiva antes desta (${depois.map(nomeP).join(', ')}).`);
   const novo=PL.desgaste(pa,[...us,{s,sem:sd.sem}]);if(novo>(PL.TETO[PL.PAPEIS[pa].tipo]||100))av.push(`${cod}: o desgaste passaria de 100% (${novo}%).`);
  }
+ return [...new Set(av)];
+}
+/* avisos de uma aula com uma ou mais práticas (cada prática vale para as peças em que ela se aplica) */
+function avisosAula(data,passos,outra,ids,ignorar,hIni){
+ const sem=PL.semestreDe(data).sem,av=[];
+ if(outra)av.push('Prática fora do catálogo, escrita pelo professor: confira as peças e o desgaste.');
+ for(const s of passos){const alvo=ids.filter(id=>passosDaPeca(id,passos,sem).includes(s));av.push(...avisosPara(data,s,alvo.length?alvo:ids,ignorar,hIni))}
+ if(outra&&!passos.length){for(const id of ids){const p=pecas.find(x=>x.id===id);if(!p)continue;const cod=`${p.codigo} (${PL.PAPEIS[papelDe(id)].nome})`;
+  if(!pecaLivre(p,data))av.push(`${cod}: indisponível nesta data.`);
+  const dd=descDaPeca(id,data,ignorar);for(const e of dd.aprov)av.push(`${cod}: em descongelamento nesta data para a aula aprovada de ${aulaTxt(e.aula)}.`);for(const e of dd.pend)av.push(`${cod}: pode estar em descongelamento nesta data, para a solicitação pendente de ${aulaTxt(e.aula)}.`)}}
  return [...new Set(av)];
 }
 
@@ -234,16 +246,19 @@ async function carregarDados(){
  if(err){$('aviso').textContent='Não foi possível atualizar a agenda: '+msgErro(err);return}
  catErro=!!rc?.error;catDB=rc?.error?[]:(rc?.data||[]);PL.aplicarCatalogo(catDB);
  pecas=(rp.data||[]).map(r=>normPeca(r.id,r)).filter(p=>p.codigo);
- aulas=(ra.data||[]).map(r=>normAula(r.id,r)).filter(a=>/^\d{4}-\d\d-\d\d$/.test(a.data));
+ aulas=(ra.data||[]).map(r=>comPasso(normAula(r.id,r))).filter(a=>/^\d{4}-\d\d-\d\d$/.test(a.data));
  $('aviso').textContent=dono?'Modo coordenação: você vê e edita tudo desta unidade.':'A agenda se atualiza sozinha a cada 30 segundos.';
  recalcPapeis();renderTudo();if($('dlg').open)renderForm();
 }
 function normAula(id,x){
  return{id,data:String(x.data||''),professor:String(x.professor||''),turma:String(x.turma||''),ciclo:String(x.ciclo||''),inicio:String(x.inicio||'').slice(0,5),fim:String(x.fim||'').slice(0,5),status:String(x.status||'pendente'),motivo:String(x.motivo||''),telefone:String(x.telefone||''),notificadoEm:x.notificado_em||null,cancelPedidoEm:x.cancel_pedido_em||(x.cancel_pedido?'sim':null),cancelPedidoMotivo:String(x.cancel_pedido_motivo||''),canceladoEm:x.cancelado_em||null,cancelMotivo:String(x.cancel_motivo||''),alunos:+x.alunos||0,conducao:['demo','pratica','misto'].includes(x.conducao)?x.conducao:'',grupos:+x.grupos||0,porGrupo:+x.por_grupo||0,avisos:Array.isArray(x.avisos)?x.avisos.map(String):[],
-  pratica:String(x.pratica||''),passo:PL.PASSOS[x.passo]?String(x.passo):'',
+  pratica:String(x.pratica||''),
+  passos:(()=>{const l=(Array.isArray(x.passos)?x.passos:[]).map(String).filter(k=>PL.PASSOS[k]);return l.length?[...new Set(l)]:(PL.PASSOS[x.passo]?[String(x.passo)]:[])})(),
+  praticaOutra:String(x.pratica_outra||'')||(!PL.PASSOS[x.passo]&&!(Array.isArray(x.passos)&&x.passos.length)&&x.pratica?String(x.pratica):''),outraDecidida:!!x.outra_decidida,
   pecas:(Array.isArray(x.pecas)?x.pecas:[]).filter(q=>q&&q.id).map(q=>({id:String(q.id),codigo:String(q.codigo||''),segmento:String(q.segmento||''),papel:PL.PAPEIS[q.papel]?String(q.papel):''})),
   criadoEm:x.criado_em,atualizadoEm:String(x.atualizado_em||'')};
 }
+const comPasso=a=>(a.passo=a.passos[0]||'',a);
 function normPeca(id,x){
  return{id,codigo:String(x.codigo||''),segmento:String(x.segmento||''),sexo:String(x.sexo||''),situacao:x.situacao==='indisponivel'?'indisponivel':'disponivel',obs:String(x.obs||''),
   papel:PL.PAPEIS[x.papel]?String(x.papel):'',off:(Array.isArray(x.praticas_off)?x.praticas_off:[]).map(String).filter(k=>PL.PASSOS[k]),
@@ -362,7 +377,7 @@ function abrir(id){
  $('fciclo').value=a?.ciclo||ls.get('idomed-ciclo')||'';$('fturma').value=a?a.turma:(ls.get('idomed-turma')||'');
  $('fini').value=a?a.inicio:'';$('ffim').value=a?a.fim:'';
  $('falunos').value=a?.alunos||'';$('fcond').value=a?.conducao||'';$('fgrupos').value=a?.grupos||'';$('fporg').value=a?.porGrupo||'';atualizaGrupos();
- $('fpasso').dataset.v=a?(a.passo||(a.pratica?OUTRA:'')):'';$('fpasso').value='';$('foutra').value=a&&!a.passo?a.pratica:'';
+ fPassos=a?[...a.passos]:[];fOutra=!!a?.praticaOutra;$('foutra').value=a?.praticaOutra||'';
  fSel=new Set((a?.pecas||[]).map(q=>q.id));fToque=!!a;
  renderForm();
  $('ferr').style.color=fLer?'var(--mute)':'';
@@ -377,72 +392,86 @@ function abrir(id){
  (a?$('fini'):($('fprof').value?($('fciclo').value?$('fturma'):$('fciclo')):$('fprof'))).focus();
 }
 let fToque=false;/* o professor já mexeu na seleção de peças? */
+let fPassos=[],fOutra=false;/* práticas marcadas no formulário (uma ou mais) e a "Outra prática" */
+const nomesPassos=ps=>ps.map(s=>PL.PASSOS[s]?.nome||s);
 function renderForm(){
  const sd=PL.semestreDe(fData),ciclo=$('fciclo').value,disp=ciclo?passosDisponiveis(sd,ciclo):new Map();
- const atual=$('fpasso').value||$('fpasso').dataset.v||'';
  const ordemP=Object.keys(PL.PASSOS);const lista=[...disp.keys()].sort((a,b)=>PL.PASSOS[a].rank-PL.PASSOS[b].rank||ordemP.indexOf(a)-ordemP.indexOf(b));
- if(atual&&!disp.has(atual)&&PL.PASSOS[atual])lista.unshift(atual);
- const vazio=!ciclo?'Escolha primeiro o ciclo':lista.length?'Selecione a prática':`Nenhuma prática do plano para este ciclo no ${sd.sem}º semestre`;
- opts($('fpasso'),[['',ciclo?'Selecione a prática':vazio],...lista.map(s=>{const P=PL.PASSOS[s];return[s,`${P.nome} · ${P.fmt==='H'?'hands-on':'demonstrativa'}`]}),...(ciclo?[[OUTRA,'Outra prática (não está na lista): escrever']]:[])],atual);
- $('fpasso').options[0].disabled=true;
- const s=$('fpasso').value,P=PL.PASSOS[s];
- $('foutrawrap').hidden=s!==OUTRA;
- if(s===OUTRA){$('fdica').textContent='Prática fora da lista: descreva acima. Todas as peças da unidade aparecem abaixo para você escolher; a coordenação avalia na aprovação.';renderFormPecas();return}
- $('fdica').innerHTML=P?`${FMT(P.fmt)} Etapa: ${esc(PL.ETAPAS[P.rank]||'')}${dono?` · desgaste previsto ${P.meta}% por peça`:''}${P.reveza?' · demonstração em 1 MMSS e 1 MMII, revezados entre os semestres':''}`:'';
+ for(const s of fPassos)if(!disp.has(s)&&PL.PASSOS[s])lista.unshift(s);
+ fPassos=fPassos.filter(s=>lista.includes(s));
+ const dup=n=>lista.filter(x=>PL.PASSOS[x].nome===n).length>1;
+ const dis=somenteLeitura||fLer?' disabled':'';
+ $('fpassos').innerHTML=!ciclo?'<p class="pvazio">Escolha primeiro o ciclo.</p>'
+  :(lista.length?'':`<p class="pvazio">Nenhuma prática do plano para este ciclo no ${sd.sem}º semestre.</p>`)
+  +lista.map(s=>{const P=PL.PASSOS[s];return`<label class="pr${fPassos.includes(s)?' on':''}"><input type="checkbox" value="${esc(s)}"${fPassos.includes(s)?' checked':''}${dis}><span><b>${esc(P.nome)}${dup(P.nome)?` <em>(${esc(P.curto)})</em>`:''}</b><small>${P.fmt==='H'?'hands-on':'demonstrativa'} · ${esc(PL.ETAPAS[P.rank]||'')}${dono?` · ${P.meta}% por peça`:''}</small></span></label>`}).join('')
+  +`<label class="pr outra${fOutra?' on':''}"><input type="checkbox" value="${OUTRA}"${fOutra?' checked':''}${dis}><span><b>Outra prática (não está na lista)</b><small>escreva o nome; todas as peças da unidade aparecem</small></span></label>`;
+ $('foutrawrap').hidden=!fOutra;
+ const n=fPassos.length+(fOutra?1:0);
+ $('fpcnt').textContent=n?`${n} selecionada${n>1?'s':''}`:'nenhuma selecionada';
+ const P=fPassos.length===1?PL.PASSOS[fPassos[0]]:null;
+ $('fdica').innerHTML=fOutra?'Prática fora da lista: escreva o nome acima. Todas as peças da unidade aparecem abaixo; a coordenação avalia na aprovação.'
+  :P?`${FMT(P.fmt)} Etapa: ${esc(PL.ETAPAS[P.rank]||'')}${dono?` · desgaste previsto ${P.meta}% por peça`:''}${P.reveza?' · demonstração em 1 MMSS e 1 MMII, revezados entre os semestres':''}`
+  :fPassos.length>1?`${fPassos.length} práticas no mesmo dia. As peças indicadas são as do traçado de cada prática.`:'';
  renderFormPecas();
 }
+const grupoSeg=p=>/torso/i.test(p.segmento)?'torso':/cabe/i.test(p.segmento)?'cabeca':/membro/i.test(p.segmento)?'membro':'outro';
 function renderFormPecas(){
- const s=$('fpasso').value,sd=PL.semestreDe(fData);
- if(!s){$('fplist').innerHTML=`<p class="pvazio">${$('fciclo').value?'Escolha a prática para ver as peças do traçado.':'Escolha o ciclo e a prática para ver as peças.'}</p>`;contar();renderAvisos();return}
- if(s===OUTRA){
-  if(!fToque&&!fAnt)fSel=new Set();
-  const ordT=['torso','cabeca','membro','outro'],grupoDe=p=>/torso/i.test(p.segmento)?'torso':/cabe/i.test(p.segmento)?'cabeca':/membro/i.test(p.segmento)?'membro':'outro';
-  const nomeG={torso:'Torsos',cabeca:'Cabeças',membro:'Membros',outro:'Outras peças'};
-  const cardO=p=>{const livre=pecaLivre(p,fData),dd=descDaPeca(p.id,fData,editId),travada=!dono&&(!livre||dd.aprov.length>0)&&!fSel.has(p.id);
-   const tag=dd.aprov.length?`<small class="tg dz">${SNOW} Em descongelamento nesta data</small>`:dd.pend.length?`<small class="tg dzp">${SNOW} Possível descongelamento (depende da aprovação)</small>`:'';
-   return`<label class="pc${!livre||dd.aprov.length?' ind':''}"><input type="checkbox" value="${esc(p.id)}"${fSel.has(p.id)?' checked':''}${somenteLeitura||fLer||travada?' disabled':''}><span class="ilu">${ilu(p.segmento)}</span><span><b>${esc(p.codigo)}${dono?`<span class="pp">${esc(PL.PAPEIS[papelDe(p.id)].nome)}</span>`:''}</b><small>${esc(p.segmento)} · ${esc(p.sexo)}${livre?'':' · indisponível nesta data'}</small></span>${tag}</label>`};
-  $('fplist').innerHTML=ordT.map(g=>{const l=pecas.filter(p=>grupoDe(p)===g).sort((a,b)=>a.codigo.localeCompare(b.codigo));return l.length?`<p class="pgrp">${nomeG[g]}</p>`+l.map(cardO).join(''):''}).join('')||'<p class="pvazio">Nenhuma peça cadastrada nesta unidade.</p>';
-  contar();renderAvisos();return}
- const doTracado=pecasDoPasso(s,sd).map(p=>p.id);
- if(!fToque){fSel=new Set(sugestao(s,sd,fData,editId))}
- const tipoAlvo=doTracado.length?PL.PAPEIS[papelDe(doTracado[0])].tipo:'torso';
- const outras=pecas.filter(p=>!doTracado.includes(p.id)&&liberada(p,s)&&(fSel.has(p.id)||(['torso','membro','cabeca','outro'].includes(PL.PAPEIS[papelDe(p.id)].tipo)&&(PL.PAPEIS[papelDe(p.id)].tipo===tipoAlvo||papelDe(p.id)==='RES'))));
- const card=p=>{const pa=papelDe(p.id),ant=antesDe(p.id,fData,editId),atual=PL.desgaste(pa,ant),novo=PL.desgaste(pa,[...ant,{s,sem:sd.sem}]),livre=pecaLivre(p,fData);
+ const ps=fPassos,sd=PL.semestreDe(fData);
+ if(!ps.length&&!fOutra){$('fplist').innerHTML=`<p class="pvazio">${$('fciclo').value?'Marque a prática (ou as práticas) para ver as peças do traçado.':'Escolha o ciclo e a prática para ver as peças.'}</p>`;contar();renderAvisos();return}
+ const libTodas=p=>ps.every(s=>liberada(p,s));
+ const doTracado=[...new Set(ps.flatMap(s=>pecasDoPasso(s,sd).map(p=>p.id)))].filter(id=>dono||libTodas(pecas.find(p=>p.id===id)));
+ if(!fToque&&!fAnt)fSel=new Set(ps.flatMap(s=>sugestao(s,sd,fData,editId)).filter(id=>dono||libTodas(pecas.find(p=>p.id===id))));
+ else if(!fToque&&fAnt&&!fSel.size)fSel=new Set(ps.flatMap(s=>sugestao(s,sd,fData,editId)));
+ const card=p=>{const pa=papelDe(p.id),ant=antesDe(p.id,fData,editId),meus=passosDaPeca(p.id,ps,sd.sem),atual=PL.desgaste(pa,ant),novo=PL.desgaste(pa,[...ant,...meus.map(s=>({s,sem:sd.sem}))]),livre=pecaLivre(p,fData);
   const dd=descDaPeca(p.id,fData,editId),travada=!dono&&(!livre||dd.aprov.length>0)&&!fSel.has(p.id);
   const tag=dd.aprov.length?`<small class="tg dz">${SNOW} Em descongelamento nesta data${dono?' (aula aprovada de '+esc(ddmm(dd.aprov[0].aula.data))+')':''}</small>`:dd.pend.length?`<small class="tg dzp">${SNOW} Possível descongelamento (depende da aprovação)</small>`:'';
-  return`<label class="pc${!livre||dd.aprov.length?' ind':''}"><input type="checkbox" value="${esc(p.id)}"${fSel.has(p.id)?' checked':''}${somenteLeitura||fLer||travada?' disabled':''}><span class="ilu">${ilu(p.segmento)}</span><span><b>${esc(p.codigo)}${dono?`<span class="pp">${esc(PL.PAPEIS[pa].nome)}</span>`:''}</b><small>${esc(p.segmento)} · ${esc(p.sexo)}${livre?'':' · indisponível nesta data'}</small>${dono?`<small>desgaste ${atual}% → ${novo}%</small>`:''}</span>${tag}</label>`};
+  return`<label class="pc${!livre||dd.aprov.length?' ind':''}"><input type="checkbox" value="${esc(p.id)}"${fSel.has(p.id)?' checked':''}${somenteLeitura||fLer||travada?' disabled':''}><span class="ilu">${ilu(p.segmento)}</span><span><b>${esc(p.codigo)}${dono?`<span class="pp">${esc(PL.PAPEIS[pa].nome)}</span>`:''}</b><small>${esc(p.segmento)} · ${esc(p.sexo)}${livre?'':' · indisponível nesta data'}</small>${dono&&ps.length?`<small>desgaste ${atual}% → ${novo}%</small>`:''}</span>${tag}</label>`};
  const ord=(a,b)=>PL.ORDEM_PAPEIS.indexOf(papelDe(a.id))-PL.ORDEM_PAPEIS.indexOf(papelDe(b.id))||a.codigo.localeCompare(b.codigo);
  const tr=pecas.filter(p=>doTracado.includes(p.id)).sort(ord);
- const naoLib=pecas.filter(p=>!liberada(p,s)&&(fSel.has(p.id)||PL.temPasso(papelDe(p.id),sd.sem,s)));
- $('fplist').innerHTML=(tr.length?`<p class="pgrp">${dono?'Previstas no traçado para esta prática':'Peças indicadas para esta prática'}</p>`+tr.map(card).join(''):`<p class="pvazio">Nenhuma peça desta unidade está indicada para esta prática no ${sd.sem}º semestre.</p>`)
-  +(outras.length?`<p class="pgrp">${dono?'Outras peças (fora do traçado desta prática: a solicitação vai com aviso)':'Outras peças da unidade'}</p>`+outras.sort(ord).map(card).join(''):'')
-  +(dono&&naoLib.length?`<p class="pgrp">Não liberadas por você para esta prática (os professores não veem)</p>`+naoLib.sort(ord).map(card).join(''):'');
+ if(fOutra){
+  /* com "Outra prática": todas as peças da unidade aparecem, as do traçado primeiro */
+  const nomeG={torso:'Torsos',cabeca:'Cabeças',membro:'Membros',outro:'Outras peças'};
+  const resto=pecas.filter(p=>!doTracado.includes(p.id)&&(dono||libTodas(p)));
+  $('fplist').innerHTML=(tr.length?`<p class="pgrp">${dono?'Previstas no traçado das práticas marcadas':'Peças indicadas para as práticas marcadas'}</p>`+tr.map(card).join(''):'')
+   +['torso','cabeca','membro','outro'].map(g=>{const l=resto.filter(p=>grupoSeg(p)===g).sort((a,b)=>a.codigo.localeCompare(b.codigo));return l.length?`<p class="pgrp">${nomeG[g]}</p>`+l.map(card).join(''):''}).join('')
+   ||'<p class="pvazio">Nenhuma peça cadastrada nesta unidade.</p>';
+  contar();renderAvisos();return}
+ const tipos=new Set(doTracado.map(id=>PL.PAPEIS[papelDe(id)].tipo));if(!tipos.size)tipos.add('torso');
+ const outras=pecas.filter(p=>!doTracado.includes(p.id)&&libTodas(p)&&(fSel.has(p.id)||(['torso','membro','cabeca','outro'].includes(PL.PAPEIS[papelDe(p.id)].tipo)&&(tipos.has(PL.PAPEIS[papelDe(p.id)].tipo)||papelDe(p.id)==='RES'))));
+ const naoLib=dono?pecas.filter(p=>!doTracado.includes(p.id)&&!outras.includes(p)&&!libTodas(p)&&(fSel.has(p.id)||ps.some(s=>PL.temPasso(papelDe(p.id),sd.sem,s)))):[];
+ const umaP=ps.length===1;
+ $('fplist').innerHTML=(tr.length?`<p class="pgrp">${dono?(umaP?'Previstas no traçado para esta prática':'Previstas no traçado das práticas marcadas'):(umaP?'Peças indicadas para esta prática':'Peças indicadas para as práticas marcadas')}</p>`+tr.map(card).join(''):`<p class="pvazio">Nenhuma peça desta unidade está indicada para ${umaP?'esta prática':'estas práticas'} no ${sd.sem}º semestre.</p>`)
+  +(outras.length?`<p class="pgrp">${dono?'Outras peças (fora do traçado: a solicitação vai com aviso)':'Outras peças da unidade'}</p>`+outras.sort(ord).map(card).join(''):'')
+  +(naoLib.length?`<p class="pgrp">Não liberadas por você para alguma das práticas (os professores não veem)</p>`+naoLib.sort(ord).map(card).join(''):'');
  contar();renderAvisos();
 }
 function contar(){const n=fSel.size;$('fpcount').textContent=n?`${n} selecionada${n>1?'s':''}`:'nenhuma selecionada'}
 function renderAvisos(){
- const s=$('fpasso').value,box=$('favs');
- if(!s||fLer||!dono){box.hidden=true;return}
- if(s===OUTRA){box.hidden=false;box.className='avs';box.innerHTML='<strong>Prática fora do catálogo</strong><ul><li>Sem conferência automática de traçado e desgaste: confira as peças escolhidas.</li></ul>';return}
- const av=avisosPara(fData,s,[...fSel],editId,$('fini').value);
+ const box=$('favs');
+ if((!fPassos.length&&!fOutra)||fLer||!dono){box.hidden=true;return}
+ const av=avisosAula(fData,fPassos,fOutra,[...fSel],editId,$('fini').value);
  box.hidden=false;box.className='avs'+(av.length?'':' ok');
  box.innerHTML=av.length?`<strong>Atenção: esta solicitação foge do plano</strong><ul>${av.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:`<strong>${ICO.aprovada} Dentro do plano: ordem do traçado e desgaste conferidos.</strong>`;
 }
 $('fini').addEventListener('change',()=>{if($('dlg').open)renderAvisos()});
-$('fciclo').addEventListener('change',()=>{$('fpasso').value='';$('fpasso').dataset.v='';fToque=false;renderForm()});
-$('fpasso').addEventListener('change',()=>{fToque=false;$('fpasso').dataset.v=$('fpasso').value;renderForm();$('ferr').textContent=''});
+$('fciclo').addEventListener('change',()=>{fPassos=[];fOutra=false;fToque=false;renderForm()});
+$('fpassos').addEventListener('change',e=>{const i=e.target;if(i.type!=='checkbox')return;
+ if(i.value===OUTRA){fOutra=i.checked;if(fOutra)setTimeout(()=>$('foutra').focus(),0)}
+ else{fPassos=i.checked?[...fPassos,i.value]:fPassos.filter(x=>x!==i.value)}
+ fToque=false;renderForm();$('ferr').textContent=''});
 $('fplist').addEventListener('change',e=>{const i=e.target;if(i.type!=='checkbox')return;fToque=true;
  if(i.checked)fSel.add(i.value);else fSel.delete(i.value);contar();renderAvisos();if(fSel.size)$('ferr').textContent=''});
 $('form').addEventListener('submit',async e=>{
  e.preventDefault();if(fLer)return;
  $('ferr').style.color='';
- const v={professor:$('fprof').value.trim(),telefone:$('ftel').value.trim(),ciclo:$('fciclo').value,turma:$('fturma').value.trim(),inicio:$('fini').value,fim:$('ffim').value,passo:$('fpasso').value,alunos:+$('falunos').value||0,conducao:$('fcond').value,grupos:+$('fgrupos').value||0,porGrupo:+$('fporg').value||0};
+ const v={professor:$('fprof').value.trim(),telefone:$('ftel').value.trim(),ciclo:$('fciclo').value,turma:$('fturma').value.trim(),inicio:$('fini').value,fim:$('ffim').value,passo:fPassos.length||fOutra?'ok':'',alunos:+$('falunos').value||0,conducao:$('fcond').value,grupos:+$('fgrupos').value||0,porGrupo:+$('fporg').value||0};
  if(!praticam(v.conducao)){v.grupos=0;v.porGrupo=0}
- const outra=v.passo===OUTRA,nomeOutra=$('foutra').value.trim().replace(/\s+/g,' ');
+ const outra=fOutra,nomeOutra=$('foutra').value.trim().replace(/\s+/g,' '),passosS=[...fPassos];
  if(outra&&!nomeOutra){$('ferr').textContent='Escreva qual prática você vai realizar.';$('foutra').focus();return}
  if(outra&&nomeOutra.length>140){$('ferr').textContent='O nome da prática ficou longo demais (até 140 caracteres).';$('foutra').focus();return}
- const passoS=outra?'':v.passo,praticaS=outra?nomeOutra:(PL.PASSOS[v.passo]?.nome||'');
- const falta=[['professor','Preencha o nome do professor.'],['ciclo','Selecione o ciclo.'],['turma','Informe a turma.'],['inicio','Preencha o horário de início.'],['fim','Preencha o horário de término.'],['passo','Selecione a prática.']].find(([k])=>!v[k]);
+ if(passosS.length>10){$('ferr').textContent='Marque no máximo 10 práticas por aula.';return}
+ const passoS=passosS[0]||'',praticaS=[...nomesPassos(passosS),...(outra?[nomeOutra]:[])].join(' + ');
+ const falta=[['professor','Preencha o nome do professor.'],['ciclo','Selecione o ciclo.'],['turma','Informe a turma.'],['inicio','Preencha o horário de início.'],['fim','Preencha o horário de término.'],['passo','Marque ao menos uma prática.']].find(([k])=>!v[k]);
  if(falta){$('ferr').textContent=falta[1];return}
  if(v.fim<=v.inicio){$('ferr').textContent='O término precisa ser depois do início.';return}
  if(!dono||v.alunos||v.conducao){
@@ -452,22 +481,22 @@ $('form').addEventListener('submit',async e=>{
  }
  {const dg=v.telefone.replace(/\D/g,'');if((!dono||dg)&&(dg.length<10||dg.length>13)){$('ferr').textContent='Informe o WhatsApp com DDD, por exemplo (21) 99999-9999.';$('ftel').focus();return}}
  if(!fSel.size){$('ferr').textContent='Selecione ao menos uma peça para a aula.';return}
- if(!dono){const bad=[...fSel].map(id=>pecas.find(p=>p.id===id)).filter(p=>p&&(descDaPeca(p.id,fData,editId).aprov.length||!liberada(p,v.passo)));
+ if(!dono){const bad=[...fSel].map(id=>pecas.find(p=>p.id===id)).filter(p=>p&&(descDaPeca(p.id,fData,editId).aprov.length||!passosS.every(s=>liberada(p,s))));
   if(bad.length){$('ferr').textContent=`${bad.map(p=>p.codigo).join(', ')}: ${bad.length>1?'estas peças não estão disponíveis':'esta peça não está disponível'} para esta data ou prática. Escolha outra.`;return}}
  {const oc=ocupacaoDia(fData,editId);if(oc){$('ferr').textContent=msgOcupada(oc);return}}
  if(!fAnt&&!podeSolicitar(fData)){$('ferr').textContent='Esta data está bloqueada para agendamento.';return}
  const agora=new Date().toISOString(),sdS=PL.semestreDe(fData);
- const avisos=[...(outra?['Prática fora do catálogo, escrita pelo professor: confira as peças e o desgaste.']:avisosPara(fData,v.passo,[...fSel],editId,v.inicio)),...avisosTurma({...v,passo:passoS,pecas:[...fSel]})];
+ const avisos=[...avisosAula(fData,passosS,outra,[...fSel],editId,v.inicio),...avisosTurma({...v,passos:passosS,pecas:[...fSel]})];
  const pcs=[...fSel].map(id=>{const p=pecas.find(x=>x.id===id);return{id,codigo:p?.codigo||'',segmento:p?.segmento||'',papel:papelDe(id)}});
  ls.set('idomed-prof',v.professor);ls.set('idomed-tel',v.telefone);ls.set('idomed-ciclo',v.ciclo);ls.set('idomed-turma',v.turma);
  $('fok').disabled=true;
  try{
   let r;
   if(dono){
-   const row={unidade_id:uni.id,data:fData,inicio:v.inicio,fim:v.fim,professor:v.professor,telefone:v.telefone,ciclo:v.ciclo,turma:v.turma,passo:passoS,pratica:praticaS,janela:sdS.chave,pecas:pcs,avisos,alunos:v.alunos||null,conducao:v.conducao,grupos:v.grupos||null,por_grupo:v.porGrupo||null,atualizado_em:agora};
+   const row={unidade_id:uni.id,data:fData,inicio:v.inicio,fim:v.fim,professor:v.professor,telefone:v.telefone,ciclo:v.ciclo,turma:v.turma,passo:passoS,passos:passosS,pratica:praticaS,pratica_outra:outra?nomeOutra:'',...(outra&&nomeOutra!==fAnt?.praticaOutra?{outra_decidida:false}:{}),janela:sdS.chave,pecas:pcs,avisos,alunos:v.alunos||null,conducao:v.conducao,grupos:v.grupos||null,por_grupo:v.porGrupo||null,atualizado_em:agora};
    r=editId?await sb.from('aulas').update(row).eq('id',editId):await sb.from('aulas').insert({...row,status:'aprovada',decidido_em:agora});
   }else{
-   r=await sb.rpc('solicitar_aula',{p_unidade:uni.id,p_data:fData,p_inicio:v.inicio,p_fim:v.fim,p_professor:v.professor,p_ciclo:v.ciclo,p_turma:v.turma,p_passo:passoS,p_pratica:praticaS,p_pecas:pcs,p_avisos:avisos,p_telefone:v.telefone,p_alunos:v.alunos,p_conducao:v.conducao,p_grupos:v.grupos||null,p_por_grupo:v.porGrupo||null});
+   r=await sb.rpc('solicitar_aula',{p_unidade:uni.id,p_data:fData,p_inicio:v.inicio,p_fim:v.fim,p_professor:v.professor,p_ciclo:v.ciclo,p_turma:v.turma,p_passo:passoS,p_passos:passosS,p_outra:outra?nomeOutra:'',p_pratica:praticaS,p_pecas:pcs,p_avisos:avisos,p_telefone:v.telefone,p_alunos:v.alunos,p_conducao:v.conducao,p_grupos:v.grupos||null,p_por_grupo:v.porGrupo||null});
   }
   if(r.error)throw r.error;
   $('dlg').close();toast(dono?(editId?'Aula atualizada.':'Aula registrada e aprovada.'):'Solicitação enviada. Aguarde a aprovação da coordenação.');
@@ -519,12 +548,12 @@ function renderAprov(){
   const outros=aulas.filter(o=>o.id!==a.id&&o.data===a.data&&ativa(o));
   const cAp=outros.filter(o=>status(o)==='aprovada'),cPe=outros.filter(o=>status(o)==='pendente');
   const desc=o=>`${esc(o.pratica)} (${esc(o.inicio)}–${esc(o.fim)}, ${esc(o.professor)})`;
-  const av=ativa(a)&&aFiltro!=='cancelamento'?(a.passo?[...avisosPara(a.data,a.passo,a.pecas.map(q=>q.id),a.id,a.inicio),...avisosTurma(a)]:['Prática fora do catálogo, escrita pelo professor: confira as peças e o desgaste.',...avisosTurma(a)]):[];
+  const av=ativa(a)&&aFiltro!=='cancelamento'?[...avisosAula(a.data,a.passos,!!a.praticaOutra,a.pecas.map(q=>q.id),a.id,a.inicio),...avisosTurma(a)]:[];
   const bloqApr=aFiltro==='pendente'&&cAp.length>0;
-  const pcs=a.pecas.map(q=>{const p=pecas.find(x=>x.id===q.id);const pa=papelDe(q.id);const ant=antesDe(q.id,a.data,a.id);const des=p&&a.passo?`${PL.desgaste(pa,ant)}→${PL.desgaste(pa,[...ant,{s:a.passo,sem:sdA.sem}])}%`:'';
+  const pcs=a.pecas.map(q=>{const p=pecas.find(x=>x.id===q.id);const pa=papelDe(q.id);const ant=antesDe(q.id,a.data,a.id);const des=p&&a.passos.length?`${PL.desgaste(pa,ant)}→${PL.desgaste(pa,[...ant,...passosDaPeca(q.id,a.passos,sdA.sem).map(s=>({s,sem:sdA.sem}))])}%`:'';
    return`<span title="${esc(q.segmento)}">${esc(q.codigo)} · ${esc(PL.PAPEIS[pa]?.nome||'')}${des?' · '+des:''}</span>`}).join('');
   return`<li class="req s-${st}"><div class="dt"><strong>${d.getDate()}</strong><span>${esc(fmtMesC.format(d).replace(/\./g,''))}</span></div>
-  <div><h3>${esc(a.pratica)}${P?' '+FMT(P.fmt):' <span class="fmt outra">fora do catálogo</span>'}</h3><div class="m">${esc(a.inicio)}–${esc(a.fim)} · ${esc(a.professor)}${a.ciclo?' · '+esc(PL.CICLOS[a.ciclo]||a.ciclo):''}${a.turma?' · '+esc(a.turma):''}${' · '+sdA.sem+'º semestre'}</div>
+  <div><h3>${esc(a.pratica)}${a.passos.length===1&&P?' '+FMT(P.fmt):''}${a.passos.length>1?` <span class="fmt d">${a.passos.length+(a.praticaOutra?1:0)} práticas</span>`:''}${a.praticaOutra?' <span class="fmt outra">fora do catálogo</span>':''}</h3><div class="m">${esc(a.inicio)}–${esc(a.fim)} · ${esc(a.professor)}${a.ciclo?' · '+esc(PL.CICLOS[a.ciclo]||a.ciclo):''}${a.turma?' · '+esc(a.turma):''}${' · '+sdA.sem+'º semestre'}</div>
   <div class="tel">WhatsApp: ${a.telefone?esc(a.telefone):'não informado'}</div>
   ${txtTurma(a)?`<div class="tel turma">Turma: ${esc(txtTurma(a))}</div>`:''}
   ${a.pecas.length?`<div class="pcs">${pcs}</div>`:''}
@@ -536,6 +565,7 @@ function renderAprov(){
   ${av.map(x=>`<div class="alt">${esc(x)}</div>`).join('')}
   ${a.data<hojeIso&&aFiltro==='pendente'?'<div class="alt">A data desta solicitação já passou.</div>':''}
   ${aFiltro==='recusada'&&a.motivo?`<div class="alt" style="color:var(--rec)">Justificativa: ${esc(a.motivo)}</div>`:''}${aFiltro==='aprovada'&&a.motivo?`<div class="alt" style="color:var(--mute)">Observação: ${esc(a.motivo)}</div>`:''}
+  ${a.praticaOutra&&!a.outraDecidida&&st!=='recusada'?`<div class="nova-pr"><span><b>Prática nova sugerida pelo professor:</b> “${esc(a.praticaOutra)}”. Incluir na lista geral de práticas?</span><span class="b"><button class="btn" data-naoincl="${esc(a.id)}">Não incluir</button><button class="btn pri" data-incl="${esc(a.id)}">Incluir na lista</button></span></div>`:''}
   ${a.cancelPedidoEm&&ativa(a)?`<div class="cpd-msg"><b>Pedido de cancelamento do professor${/^\d{4}-/.test(String(a.cancelPedidoEm))?' em '+esc(ddmm(String(a.cancelPedidoEm).slice(0,10))):''}:</b> ${esc(a.cancelPedidoMotivo||'sem motivo informado')}</div>`:''}
   ${st==='cancelada'?`<div class="alt" style="color:var(--mute)">Cancelada${a.canceladoEm?' em '+esc(ddmm(String(a.canceladoEm).slice(0,10))):''}${a.cancelMotivo?' · Motivo: '+esc(a.cancelMotivo):''}${a.cancelPedidoMotivo&&!a.cancelMotivo.includes(a.cancelPedidoMotivo)?' · Pedido do professor: '+esc(a.cancelPedidoMotivo):''}</div>`:''}
   ${aFiltro!=='pendente'&&aFiltro!=='cancelamento'&&a.notificadoEm?`<div class="env">${ICO.aprovada} Devolutiva aberta no WhatsApp em ${esc(ddmm(String(a.notificadoEm).slice(0,10)))}</div>`:''}</div>
@@ -552,9 +582,9 @@ function txtTurma(a){
  return[a.alunos?`${a.alunos} alunos`:'',COND[a.conducao]||'',praticam(a.conducao)&&a.grupos?`${a.grupos} grupo${a.grupos>1?'s':''} de ${a.porGrupo} aluno${a.porGrupo>1?'s':''}`:''].filter(Boolean).join(' · ');
 }
 function avisosTurma(a){
- const av=[],P=PL.PASSOS[a.passo];if(!a.conducao)return av;
+ const av=[],fm=(a.passos||[]).map(s=>PL.PASSOS[s]?.fmt).filter(Boolean),P=fm.length?{fmt:fm.includes('H')?'H':'D'}:null;if(!a.conducao)return av;
  if(praticam(a.conducao)&&a.grupos&&a.porGrupo&&a.alunos&&a.grupos*a.porGrupo!==a.alunos)av.push(`Grupos: ${a.grupos} × ${a.porGrupo} = ${a.grupos*a.porGrupo} alunos, mas a turma tem ${a.alunos}.`);
- if(praticam(a.conducao)&&P?.fmt==='D')av.push('O professor pretende que os alunos pratiquem, mas a prática está prevista como demonstrativa no plano.');
+ if(praticam(a.conducao)&&P?.fmt==='D')av.push(`O professor pretende que os alunos pratiquem, mas ${fm.length>1?'as práticas estão previstas':'a prática está prevista'} como demonstrativa${fm.length>1?'s':''} no plano.`);
  if(a.conducao==='demo'&&P?.fmt==='H')av.push('Prática prevista como hands-on, mas o professor fará só demonstração.');
  if(praticam(a.conducao)&&a.grupos&&a.pecas?.length&&a.grupos>a.pecas.length)av.push(`${a.grupos} grupos para ${a.pecas.length} peça${a.pecas.length>1?'s':''}.`);
  return av;
@@ -563,7 +593,7 @@ function msgWA(a,st,texto){
  const dia=cap(new Intl.DateTimeFormat('pt-BR',{weekday:'long'}).format(fromIso(a.data)))+', '+a.data.slice(8,10)+'/'+a.data.slice(5,7)+'/'+a.data.slice(0,4);
  const linhas=[`Olá, ${a.professor}!`,''];
  if(st==='aprovada'){
-  linhas.push(`Sua solicitação de aula prática na ${uni.nome} foi APROVADA.`,'',`Data: ${dia}`,`Horário: ${a.inicio} às ${a.fim}`,`Prática: ${a.pratica}`,`Turma: ${a.turma}`,...(txtTurma(a)?[`Formato: ${txtTurma(a)}`]:[]),'','Peças reservadas:',...a.pecas.map(q=>`• ${q.codigo} – ${q.segmento||'peça'}`));
+  linhas.push(`Sua solicitação de aula prática na ${uni.nome} foi APROVADA.`,'',`Data: ${dia}`,`Horário: ${a.inicio} às ${a.fim}`,`${a.passos.length+(a.praticaOutra?1:0)>1?'Práticas':'Prática'}: ${a.pratica}`,`Turma: ${a.turma}`,...(txtTurma(a)?[`Formato: ${txtTurma(a)}`]:[]),'','Peças reservadas:',...a.pecas.map(q=>`• ${q.codigo} – ${q.segmento||'peça'}`));
   if(texto)linhas.push('',`Observação da coordenação: ${texto}`);
  }else if(st==='cancelada'){
   linhas.push(a.cancelPedidoEm?`Seu pedido de cancelamento foi aceito: a aula prática na ${uni.nome} foi CANCELADA.`:`Sua aula prática na ${uni.nome} foi CANCELADA pela coordenação.`,'',`Data: ${dia}`,`Horário: ${a.inicio} às ${a.fim}`,`Prática: ${a.pratica}`,`Turma: ${a.turma}`,'',`Motivo: ${texto||'—'}`,'',`A data foi liberada. Se quiser, faça uma nova solicitação: ${LINK_PROF}`);
@@ -643,6 +673,8 @@ $('areqs').addEventListener('click',async e=>{
  if(b.dataset.ok)abrirDecisao(b.dataset.ok,'aprovada');
  else if(b.dataset.rec)abrirDecisao(b.dataset.rec,'recusada');
  else if(b.dataset.canc)abrirDecisao(b.dataset.canc,'cancelada');
+ else if(b.dataset.incl){const a=aulas.find(x=>x.id===b.dataset.incl);if(a)abrirPratica(null,{nome:a.praticaOutra,ciclo:a.ciclo,aula:a})}
+ else if(b.dataset.naoincl)naoIncluir(b.dataset.naoincl);
  else if(b.dataset.manter)abrirDecisao(b.dataset.manter,'mantida');
  else if(b.dataset.volta){b.disabled=true;await decidir(b.dataset.volta,'pendente');}
 });
@@ -799,20 +831,22 @@ $('prbusca').addEventListener('input',renderPraticas);$('prciclo').addEventListe
 $('prtb').addEventListener('click',e=>{const b=e.target.closest('[data-pr]');if(b)abrirPratica(b.dataset.pr)});
 $('prnova').addEventListener('click',()=>abrirPratica());
 $('prcan').addEventListener('click',()=>$('dpra').close());
-function abrirPratica(id){
- const r=id?PL.catalogoAtual().find(x=>x.id===id):null;prEdit=r;prDelArmado=false;
- $('prtit').textContent=r?'Editar prática':'Nova prática';
- $('prnome').value=r?.nome||'';$('prcurto').value=r&&r.curto!==r.nome?r.curto:'';$('prcic').value=r?.ciclo||'CLI';$('prfmt').value=r?.fmt||'H';
- $('prmeta').value=r?r.meta:4;$('prrank').value=String(r?.rank||2);$('prterr').value=r?.terr||'l';$('prrev').checked=!!r?.reveza;$('prativo').checked=r?r.ativo:true;
+let prAula=null;/* aula de onde veio a prática sugerida pelo professor */
+function abrirPratica(id,pre){
+ const r=id?PL.catalogoAtual().find(x=>x.id===id):null;prEdit=r;prDelArmado=false;prAula=pre?.aula||null;
+ $('prtit').textContent=r?'Editar prática':pre?'Incluir prática sugerida':'Nova prática';
+ $('prnome').value=r?.nome||pre?.nome||'';$('prcurto').value=r&&r.curto!==r.nome?r.curto:'';$('prcic').value=r?.ciclo||pre?.ciclo||'CLI';$('prfmt').value=r?.fmt||'H';
+ $('prmeta').value=r?r.meta:pre?'':4;$('prrank').value=String(r?.rank||2);$('prterr').value=r?.terr||'l';$('prrev').checked=!!r?.reveza;$('prativo').checked=r?r.ativo:true;
  const tem=(k,sem)=>!!r?.tracado.some(t=>t.p===k&&t.sem===sem);
  $('prtr').innerHTML=`<div class="trh"><span></span><span>1º sem.</span><span>2º sem.</span></div>`+PL.LANES.map(k=>`<div class="trl"><span>${esc(LANE_NOME(k))}</span>${[1,2].map(sem=>`<label><input type="checkbox" data-l="${k}" data-s="${sem}"${tem(k,sem)?' checked':''} aria-label="${esc(LANE_CURTO(k))}, ${sem}º semestre"></label>`).join('')}</div>`).join('');
- const usos=r?aulas.filter(a=>a.passo===r.id).length:0;
- $('prsub').textContent='Vale para todas as unidades.'+(r&&usos?` Usada em ${usos} aula${usos>1?'s':''} desta unidade.`:'');
+ const usos=r?aulas.filter(a=>a.passos.includes(r.id)).length:0;
+ $('prsub').textContent=prAula?`Sugerida por ${prAula.professor} para ${ddmm(prAula.data)}. Preencha o desgaste por peça e marque onde entra no traçado. Vale para todas as unidades.`:'Vale para todas as unidades.'+(r&&usos?` Usada em ${usos} aula${usos>1?'s':''} desta unidade.`:'');
  $('prerr').textContent='';$('prdel').hidden=!r;$('prdel').textContent='Excluir';
  $('dpra').showModal();$('prnome').focus();
 }
 $('prform').addEventListener('submit',async e=>{e.preventDefault();
  const nome=$('prnome').value.trim();if(!nome){$('prerr').textContent='Informe o nome da prática.';return}
+ if($('prmeta').value.trim()===''){$('prerr').textContent='Informe o desgaste por peça (%).';$('prmeta').focus();return}
  const meta=+$('prmeta').value;if(!(meta>=0&&meta<=100)){$('prerr').textContent='O desgaste precisa ficar entre 0 e 100%.';return}
  const ciclo=$('prcic').value,rank=+$('prrank').value;
  if(PL.catalogoAtual().some(x=>x.id!==prEdit?.id&&x.nome.toLowerCase()===nome.toLowerCase()&&x.ciclo===ciclo)){$('prerr').textContent='Já existe uma prática com esse nome neste ciclo.';return}
@@ -828,15 +862,23 @@ $('prform').addEventListener('submit',async e=>{e.preventDefault();
   /* banco ainda sem catálogo: grava primeiro as práticas da síntese, para nada sumir */
   if(!catDB.length){const r0=await sb.from('praticas').upsert(cat.filter(x=>x.id!==id).map(({anat,...x})=>x));if(r0.error)throw r0.error}
   const r=await sb.from('praticas').upsert(row);if(r.error)throw r.error;
-  $('dpra').close();toast(prEdit?'Prática atualizada.':'Prática cadastrada. Ela já aparece para os professores nas peças marcadas.');
+  if(prAula){const a=prAula,ps=[...new Set([...a.passos,id])];
+   const u=await sb.from('aulas').update({passos:ps,passo:a.passo||id,pratica_outra:'',outra_decidida:true}).eq('id',a.id);if(u.error)throw u.error;
+   a.passos=ps;a.passo=a.passo||id;a.praticaOutra='';a.outraDecidida=true;prAula=null;}
+  $('dpra').close();toast(prEdit?'Prática atualizada.':'Prática cadastrada e incluída na lista. Ela já aparece para os professores nas peças marcadas.');
   await carregarDados();
  }catch(err){$('prerr').textContent=/relation .*praticas|praticas.*does not exist|schema cache/i.test(err?.message||'')?'O banco ainda não tem o catálogo de práticas: rode banco/atualizacao-banco.sql no Supabase.':msgErro(err)}
  finally{$('prok').disabled=false}
 });
+async function naoIncluir(id){
+ try{const r=await sb.from('aulas').update({outra_decidida:true}).eq('id',id);if(r.error)throw r.error;
+  const a=aulas.find(x=>x.id===id);if(a)a.outraDecidida=true;toast('Certo: a prática fica só nesta aula, sem entrar na lista.');renderTudo()}
+ catch(e){toast(msgErro(e))}
+}
 $('prdel').addEventListener('click',async()=>{
  if(!prDelArmado){prDelArmado=true;$('prdel').textContent='Confirmar exclusão';return}
  try{
-  const u=await sb.from('aulas').select('id').eq('passo',prEdit.id);if(u.error)throw u.error;
+  const u=await sb.from('aulas').select('id').contains('passos',[prEdit.id]);if(u.error)throw u.error;
   if(!catDB.length){const r0=await sb.from('praticas').upsert(PL.catalogoAtual().map(({anat,...x})=>x));if(r0.error)throw r0.error}
   let r;
   if((u.data||[]).length){r=await sb.from('praticas').update({ativo:false,atualizado_em:new Date().toISOString()}).eq('id',prEdit.id)}

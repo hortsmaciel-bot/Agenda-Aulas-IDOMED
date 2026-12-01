@@ -207,8 +207,8 @@
    <label>Início da aula<input id="fini" type="time" step="300" required></label>
    <label>Término da aula<input id="ffim" type="time" step="300" required></label>
   </div>
-  <label>Prática<select id="fpasso"></select></label>
-  <label id="foutrawrap" hidden>Qual prática? <small>(escreva a prática que você vai realizar)</small><input id="foutra" maxlength="140" placeholder="Ex.: Dissecção do plexo braquial" autocomplete="off"></label>
+  <fieldset class="prsel"><legend>Práticas da aula · <b id="fpcnt">nenhuma selecionada</b> <small>(pode marcar mais de uma)</small></legend><div class="prlist" id="fpassos"></div></fieldset>
+  <label id="foutrawrap" hidden>Qual é a outra prática? <small>(escreva o nome da prática que não está na lista)</small><input id="foutra" maxlength="140" placeholder="Ex.: Dissecção do plexo braquial" autocomplete="off"></label>
   <p class="dica" id="fdica"></p>
   <fieldset class="pf"><legend>Peças para a aula · <b id="fpcount">nenhuma selecionada</b></legend>
    <div class="pgrid" id="fplist"></div>
