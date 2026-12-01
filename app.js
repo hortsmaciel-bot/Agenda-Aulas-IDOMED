@@ -65,7 +65,7 @@ const MSG_SEG='Converse previamente com a coordenação para a aprovação do ag
 let mapaDesc=null;
 function descongelando(k){
  if(!mapaDesc){mapaDesc={};
-  for(const a of aulas){const st=status(a);if(st==='recusada')continue;
+  for(const a of aulas){const st=status(a);if(!ativa(a))continue;
    for(const q of a.pecas){const seg=q.segmento||pecas.find(p=>p.id===q.id)?.segmento||'';
     const r=PL.diasDescongelando(a.data,a.inicio,[seg]);
     for(const d of r.dias)(mapaDesc[d]=mapaDesc[d]||[]).push({aula:a,st,id:q.id,codigo:q.codigo||pecas.find(p=>p.id===q.id)?.codigo||'',h:r.h})}}}
@@ -90,11 +90,14 @@ const modoProf=MODO==='prof';const LINK_PROF=location.origin+'/';
 let fLer=false,editId=null,fAnt=null,fData=hojeIso,delArmado=false,fSel=new Set(),view='cal',aFiltro='pendente',recId=null;
 
 /* status: só vale a aprovação feita sobre a versão atual da solicitação */
-function status(a){return a.status==='aprovada'||a.status==='recusada'?a.status:'pendente'}
-const ROT={pendente:['pend','Aguardando aprovação'],aprovada:['ok','Aprovada'],recusada:['rec','Recusada']};
+function status(a){return['aprovada','recusada','cancelada'].includes(a.status)?a.status:'pendente'}
+/* aula que ocupa a data e as peças: pendente ou aprovada (recusadas e canceladas liberam) */
+const ativa=a=>{const s=status(a);return s==='pendente'||s==='aprovada'};
+const ROT={pendente:['pend','Aguardando aprovação'],aprovada:['ok','Aprovada'],recusada:['rec','Recusada'],cancelada:['can','Cancelada']};
 const ICO={aprovada:'<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 5"/></svg>',
  pendente:'<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.6"/></svg>',
- recusada:'<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>'};
+ recusada:'<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>',
+ cancelada:'<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M3.8 12.2l8.4-8.4"/></svg>'};
 const badge=st=>`<span class="badge ${ROT[st][0]}">${ICO[st]}${ROT[st][1]}</span>`;
 const pecaLivre=(p,d)=>p.situacao==='disponivel'&&!p.bloqueios.some(b=>b.ini<=d&&d<=b.fim);
 /* a coordenação libera ou não cada peça para cada prática (lista de práticas bloqueadas) */
@@ -104,7 +107,7 @@ const liberada=(p,s)=>!p.off.includes(s);
 function recalcPapeis(){
  mapaDesc=null;
  const hist={};
- for(const a of [...aulas].sort((x,y)=>x.data.localeCompare(y.data)))if(status(a)!=='recusada')for(const q of a.pecas)if(q.papel&&PL.PAPEIS[q.papel]?.unico)hist[q.id]=q.papel;
+ for(const a of [...aulas].sort((x,y)=>x.data.localeCompare(y.data)))if(ativa(a))for(const q of a.pecas)if(q.papel&&PL.PAPEIS[q.papel]?.unico)hist[q.id]=q.papel;
  const r=PL.atribuir(pecas.map(p=>({id:p.id,codigo:p.codigo,segmento:p.segmento,sexo:p.sexo,papelFixo:p.papel,papelHist:hist[p.id]})));
  papeis={};for(const[id,v]of Object.entries(r.papeis))papeis[id]=v;ajustes=r.avisos;
 }
@@ -112,7 +115,7 @@ const papelDe=id=>papeis[id]?.papel||'FORA';
 /* usos de uma peça no plano (aulas não recusadas, com prática do plano).
    O traçado vale por ano letivo: ano = só os usos daquele ano (1º e 2º semestres). */
 function usosDe(id,ignorar,soAprovadas,ano){
- const out=[];for(const a of aulas){if(a.id===ignorar||!a.passo)continue;const st=status(a);if(st==='recusada'||(soAprovadas&&st!=='aprovada'))continue;
+ const out=[];for(const a of aulas){if(a.id===ignorar||!a.passo)continue;const st=status(a);if(!ativa(a)||(soAprovadas&&st!=='aprovada'))continue;
   const sd=PL.semestreDe(a.data);if(ano&&sd.ano!==ano)continue;
   if(a.pecas.some(q=>q.id===id))out.push({s:a.passo,sem:sd.sem,ano:sd.ano,chave:sd.chave,data:a.data,st,id:a.id})}
  return out;
@@ -144,7 +147,7 @@ function avisosPara(data,s,ids,ignorar,hIni){
    for(const e of dd.aprov)av.push(`${cod}: em descongelamento nesta data para a aula aprovada de ${aulaTxt(e.aula)}.`);
    for(const e of dd.pend)av.push(`${cod}: pode estar em descongelamento nesta data, para a solicitação pendente de ${aulaTxt(e.aula)}.`);
    const r=PL.diasDescongelando(data,hIni||'08:00',[p.segmento]);
-   const choque=aulas.filter(a=>a.id!==ignorar&&status(a)!=='recusada'&&r.dias.includes(a.data)&&a.pecas.some(q=>q.id===id));
+   const choque=aulas.filter(a=>a.id!==ignorar&&ativa(a)&&r.dias.includes(a.data)&&a.pecas.some(q=>q.id===id));
    if(choque.length)av.push(`${cod}: precisa sair do freezer ${r.h} h antes (desde ${ddmm(r.dias[0])}), mas está em: ${choque.map(a=>`${a.pratica} (${ddmm(a.data)}, ${ROT[status(a)][1].toLowerCase()})`).join('; ')}.`)}
   if(!PL.temPasso(pa,sd.sem,s)){av.push(`${cod}: esta prática não está no traçado da peça no ${sd.sem}º semestre.`);continue}
   const us=usosDe(id,ignorar,false,sd.ano);
@@ -226,7 +229,7 @@ async function carregarDados(){
  recalcPapeis();renderTudo();if($('dlg').open)renderForm();
 }
 function normAula(id,x){
- return{id,data:String(x.data||''),professor:String(x.professor||''),turma:String(x.turma||''),ciclo:String(x.ciclo||''),inicio:String(x.inicio||'').slice(0,5),fim:String(x.fim||'').slice(0,5),status:String(x.status||'pendente'),motivo:String(x.motivo||''),telefone:String(x.telefone||''),notificadoEm:x.notificado_em||null,alunos:+x.alunos||0,conducao:['demo','pratica','misto'].includes(x.conducao)?x.conducao:'',grupos:+x.grupos||0,porGrupo:+x.por_grupo||0,avisos:Array.isArray(x.avisos)?x.avisos.map(String):[],
+ return{id,data:String(x.data||''),professor:String(x.professor||''),turma:String(x.turma||''),ciclo:String(x.ciclo||''),inicio:String(x.inicio||'').slice(0,5),fim:String(x.fim||'').slice(0,5),status:String(x.status||'pendente'),motivo:String(x.motivo||''),telefone:String(x.telefone||''),notificadoEm:x.notificado_em||null,cancelPedidoEm:x.cancel_pedido_em||(x.cancel_pedido?'sim':null),cancelPedidoMotivo:String(x.cancel_pedido_motivo||''),canceladoEm:x.cancelado_em||null,cancelMotivo:String(x.cancel_motivo||''),alunos:+x.alunos||0,conducao:['demo','pratica','misto'].includes(x.conducao)?x.conducao:'',grupos:+x.grupos||0,porGrupo:+x.por_grupo||0,avisos:Array.isArray(x.avisos)?x.avisos.map(String):[],
   pratica:String(x.pratica||''),passo:PL.PASSOS[x.passo]?String(x.passo):'',
   pecas:(Array.isArray(x.pecas)?x.pecas:[]).filter(q=>q&&q.id).map(q=>({id:String(q.id),codigo:String(q.codigo||''),segmento:String(q.segmento||''),papel:PL.PAPEIS[q.papel]?String(q.papel):''})),
   criadoEm:x.criado_em,atualizadoEm:String(x.atualizado_em||'')};
@@ -250,8 +253,8 @@ function mostrar(v){
 for(const[b,k]of ABAS)$(b).addEventListener('click',()=>mostrar(k));
 function renderTudo(){
  if(!uni)return;
- $('tpec').hidden=$('tapr').hidden=$('tpla').hidden=$('tpra').hidden=!dono;
- const np=aulas.filter(a=>status(a)==='pendente').length;
+ $('tpec').hidden=$('tapr').hidden=$('tpla').hidden=$('tpra').hidden=!dono;$('legcanc').hidden=!dono;
+ const np=aulas.filter(a=>status(a)==='pendente'||(ativa(a)&&a.cancelPedidoEm)).length;
  $('tcnt').hidden=!np;$('tcnt').textContent=np;
  if(view==='cal'){renderCal();renderDia()}
  else if(view==='pecas')renderPecas();
@@ -263,7 +266,7 @@ function renderTudo(){
 /* ---------- Calendário ---------- */
 const doDia=d=>aulas.filter(a=>a.data===d).sort((a,b)=>a.inicio.localeCompare(b.inicio));
 /* uma prática por dia: qualquer aula pendente ou aprovada ocupa a data */
-function ocupacaoDia(k,ignorar){const l=aulas.filter(a=>a.data===k&&a.id!==ignorar&&status(a)!=='recusada');if(!l.length)return null;return{st:l.some(a=>status(a)==='aprovada')?'aprovada':'pendente',aulas:l}}
+function ocupacaoDia(k,ignorar){const l=aulas.filter(a=>a.data===k&&a.id!==ignorar&&ativa(a));if(!l.length)return null;return{st:l.some(a=>status(a)==='aprovada')?'aprovada':'pendente',aulas:l}}
 const ROTD={aprovada:'Reservada',pendente:'Em avaliação'};
 function podeSolicitar(k){const bl=bloqueio(k);if(somenteLeitura||ocupacaoDia(k))return false;if(!dono&&k<hojeIso)return false;if(!bl)return true;if(bl.tipoB==='fer')return false;return dono}
 function msgOcupada(o){return o.st==='aprovada'?'Esta data já tem uma prática agendada e aprovada. Escolha outra data.':'Esta data já tem uma prática agendada, em avaliação pela coordenação. Escolha outra data.'}
@@ -273,7 +276,7 @@ function renderCal(){
  let h='';
  for(let i=0;i<42;i++){
   const d=new Date(ini);d.setDate(ini.getDate()+i);
-  const k=iso(d),lst=doDia(k).filter(a=>status(a)!=='recusada'),out=d.getMonth()!==ver.getMonth(),bl=bloqueio(k);
+  const k=iso(d),lst=doDia(k).filter(a=>ativa(a)),out=d.getMonth()!==ver.getMonth(),bl=bloqueio(k);
   if(i===35&&out)break;
   const oc=bl?.tipoB==='fer'?null:ocupacaoDia(k);
   const dgL=bl?.tipoB==='fer'?[]:descongelando(k),dgS=dgL.length?(dgL.some(e=>e.st==='aprovada')?'aprovada':'pendente'):'';
@@ -281,14 +284,16 @@ function renderCal(){
   let corpo='';
   corpo+=bl?.tipoB==='fer'?`<span class="fn">${esc(bl.nome)}</span>`:(bl?.tipoB==='con'&&!oc?'<span class="cn">Sob consulta</span>':'');
   if(dgS&&!oc)corpo+=`<span class="dg${dgS==='pendente'?' p':''}" title="${dgS==='pendente'?'Peças possivelmente em descongelamento (em avaliação)':'Algumas peças em descongelamento'}">${SNOW}<span>${dgS==='pendente'?'Descong.?':'Descong.'}</span></span>`;
-  if(oc){const a=oc.aulas.find(x=>status(x)===oc.st)||oc.aulas[0];corpo+=`<span class="rl s-${oc.st}">${ICO[oc.st]}<span>${ROTD[oc.st]}</span></span><span class="ct">${esc(a.inicio)} · ${esc(a.pratica)}</span>`}
-  const lab=cap(fmtDia.format(d))+(bl?', '+bl.nome:'')+(dgS&&!oc?', peças em descongelamento':'')+(oc?', '+(oc.st==='aprovada'?'data reservada':'data em avaliação pela coordenação'):'');
-  h+=`<button data-d="${k}" class="${cls}" aria-label="${esc(lab)}"><span class="n">${d.getDate()}</span>${corpo}${lst.length?`<span class="dots">${[...new Set(lst.map(status))].map(st=>`<i class="s-${st}"></i>`).join('')}</span>`:(bl?'<span class="dot"></span>':'')}</button>`;
+  if(oc){const a=oc.aulas.find(x=>status(x)===oc.st)||oc.aulas[0];corpo+=`<span class="rl s-${oc.st}">${ICO[oc.st]}<span>${ROTD[oc.st]}</span></span><span class="ct">${esc(a.inicio)} · ${esc(a.pratica)}</span>`;if(oc.aulas.some(x=>x.cancelPedidoEm))corpo+='<span class="cp">Cancelamento solicitado</span>'}
+  const canc=dono?doDia(k).filter(a=>status(a)==='cancelada'):[];
+  if(canc.length&&!oc&&bl?.tipoB!=='fer')corpo+=`<span class="cx" title="${esc(canc.map(a=>a.pratica+' ('+a.inicio+')').join('; '))}">${ICO.cancelada}<span>Cancelada</span></span>`;
+  const lab=cap(fmtDia.format(d))+(bl?', '+bl.nome:'')+(dgS&&!oc?', peças em descongelamento':'')+(oc?', '+(oc.st==='aprovada'?'data reservada':'data em avaliação pela coordenação'):'')+(canc.length?', aula cancelada neste dia':'');
+  h+=`<button data-d="${k}" class="${cls}" aria-label="${esc(lab)}"><span class="n">${d.getDate()}</span>${corpo}${lst.length||canc.length?`<span class="dots">${[...new Set([...lst,...canc].map(status))].map(st=>`<i class="s-${st}"></i>`).join('')}</span>`:(bl?'<span class="dot"></span>':'')}</button>`;
  }
  $('grid').innerHTML=h;
 }
 function renderDia(){
- const d=fromIso(sel),lst=doDia(sel).filter(a=>status(a)!=='recusada'),bl=bloqueio(sel),sd=PL.semestreDe(sel);
+ const d=fromIso(sel),lst=doDia(sel).filter(a=>ativa(a)),bl=bloqueio(sel),sd=PL.semestreDe(sel);
  $('deye').textContent=bl?bl.tipo:(sel===hojeIso?'Hoje · ':'')+sd.sem+'º semestre de '+sd.ano;
  $('dtit').textContent=cap(fmtDia.format(d));
  $('dsub').textContent=bl?.tipoB==='fer'?'Agendamento bloqueado neste dia':lst.length?`${lst.length} aula${lst.length>1?'s':''} neste dia`:'Nenhuma aula neste dia';
@@ -301,8 +306,10 @@ function renderDia(){
    c.innerHTML+=`<div class="bloq desc-msg"><strong>${SNOW} Peças em descongelamento neste dia</strong>${ap.length?`<span><b>Bloqueadas:</b> ${ap.map(g=>`${esc(g.c.join(', '))} (para ${esc(aulaTxt(g.a))})`).join('; ')}.</span>`:''}${pe.length?`<span class="dp"><b>Em avaliação:</b> ${pe.map(g=>`${esc(g.c.join(', '))} (para ${esc(aulaTxt(g.a))})`).join('; ')}. Se a coordenação aprovar essa solicitação, estas peças estarão descongelando nesta data.</span>`:''}<span>As demais peças da unidade seguem livres para agendamento.</span></div>`}}
  if(oc)c.innerHTML+=`<div class="bloq res-msg s-${oc.st}"><strong>${ICO[oc.st]}${oc.st==='aprovada'?'Data reservada':'Data em avaliação pela coordenação'}</strong><span>Já existe uma prática agendada neste dia. É possível apenas uma prática por dia${dono?'.':': escolha outra data.'}</span></div>`;
  if(lst.length)c.insertAdjacentHTML('beforeend','<ul class="lista">'+lst.map(a=>{const st=status(a);
-  return`<li><button class="item" data-id="${esc(a.id)}"><span class="hr">${esc(a.inicio)}<small>até ${esc(a.fim)}</small></span><span><strong>${esc(a.pratica)}</strong><span class="m">${[a.professor,PL.CICLOS[a.ciclo]||a.ciclo,a.turma].filter(Boolean).map(esc).join(' · ')}</span>${dono&&txtTurma(a)?`<span class="m">${esc(txtTurma(a))}</span>`:''}${a.pecas.length?`<span class="pcs">${a.pecas.map(q=>`<span title="${esc(q.segmento)}">${esc(q.codigo)}</span>`).join('')}</span>`:''}<span style="display:block;margin-top:8px">${badge(st)}</span></span></button></li>`}).join('')+'</ul>');
+  return`<li><button class="item" data-id="${esc(a.id)}"><span class="hr">${esc(a.inicio)}<small>até ${esc(a.fim)}</small></span><span><strong>${esc(a.pratica)}</strong><span class="m">${[a.professor,PL.CICLOS[a.ciclo]||a.ciclo,a.turma].filter(Boolean).map(esc).join(' · ')}</span>${dono&&txtTurma(a)?`<span class="m">${esc(txtTurma(a))}</span>`:''}${a.pecas.length?`<span class="pcs">${a.pecas.map(q=>`<span title="${esc(q.segmento)}">${esc(q.codigo)}</span>`).join('')}</span>`:''}<span style="display:block;margin-top:8px">${badge(st)}${a.cancelPedidoEm?' <span class="badge cpd">Cancelamento solicitado</span>':''}</span>${!dono&&!somenteLeitura&&!a.cancelPedidoEm?'<span class="m pc-hint">É a sua aula? Clique aqui para solicitar o cancelamento.</span>':''}</span></button></li>`}).join('')+'</ul>');
  else if(!bl)c.insertAdjacentHTML('beforeend','<p class="vazio">Dia livre para agendamento.</p>');
+ if(dono){const canc=doDia(sel).filter(a=>status(a)==='cancelada');
+  if(canc.length)c.insertAdjacentHTML('beforeend',`<div class="cancs"><p class="sec">Lembrete: aula${canc.length>1?'s':''} cancelada${canc.length>1?'s':''} neste dia</p><ul>${canc.map(a=>`<li><span class="hr">${esc(a.inicio)}<small>até ${esc(a.fim)}</small></span><span><strong>${esc(a.pratica)}</strong><span class="m">${[a.professor,PL.CICLOS[a.ciclo]||a.ciclo,a.turma].filter(Boolean).map(esc).join(' · ')}</span><span class="m">${badge('cancelada')}${a.canceladoEm?' em '+esc(ddmm(String(a.canceladoEm).slice(0,10))):''}${a.cancelMotivo?' · '+esc(a.cancelMotivo):''}</span>${a.cancelPedidoMotivo&&!a.cancelMotivo.includes(a.cancelPedidoMotivo)?`<span class="m">Pedido do professor: ${esc(a.cancelPedidoMotivo)}</span>`:''}</span></li>`).join('')}</ul></div>`)}
  $('nova').hidden=somenteLeitura;$('nova').disabled=!podeSolicitar(sel);
  $('nova').textContent=oc?(oc.st==='aprovada'?'Data já reservada':'Data em avaliação'):bl?.tipoB==='fer'?'Agendamento bloqueado':bl?.tipoB==='con'?(dono?'Registrar aula (coordenação)':'Agendamento sob consulta'):(dono?'Registrar aula neste dia':'Solicitar aula neste dia');
  const base=iso(new Date(ver.getFullYear(),ver.getMonth(),1));
@@ -319,7 +326,10 @@ $('grid').addEventListener('click',e=>{const b=e.target.closest('button[data-d]'
  else if(!dono&&d<hojeIso)toast('Esta data já passou.');
  else if(bl?.tipoB==='con'&&!dono)toast('Segunda-feira: '+MSG_SEG);
  else if(!somenteLeitura)abrir()});
-$('dcorpo').addEventListener('click',e=>{const b=e.target.closest('.item');if(b&&dono)abrir(b.dataset.id)});
+$('dcorpo').addEventListener('click',e=>{const b=e.target.closest('.item');if(!b)return;if(dono){abrir(b.dataset.id);return}
+ if(somenteLeitura)return;const a=aulas.find(x=>x.id===b.dataset.id);if(!a||!ativa(a))return;
+ if(a.cancelPedidoEm){toast('O cancelamento desta aula já foi solicitado e está em avaliação pela coordenação.');return}
+ abrirPedidoCanc(a.id)});
 $('nova').addEventListener('click',()=>abrir());
 $('ant').addEventListener('click',()=>{ver.setMonth(ver.getMonth()-1);renderTudo()});
 $('prox').addEventListener('click',()=>{ver.setMonth(ver.getMonth()+1);renderTudo()});
@@ -344,10 +354,12 @@ function abrir(id){
  fSel=new Set((a?.pecas||[]).map(q=>q.id));fToque=!!a;
  renderForm();
  $('ferr').style.color=fLer?'var(--mute)':'';
- $('ferr').textContent=fLer?`${ROT[status(a)][1]}. Para alterar ou cancelar esta aula, fale com a coordenação.`:(a&&status(a)==='aprovada'?'Atenção: alterar uma aula aprovada faz ela voltar para aprovação.':'');
+ $('ferr').textContent=fLer?(a.cancelPedidoEm?`${ROT[status(a)][1]}. Cancelamento solicitado: aguardando a decisão da coordenação.`:`${ROT[status(a)][1]}. Para cancelar, use “Solicitar cancelamento”. Para alterar, fale com a coordenação.`)
+  :(a&&a.cancelPedidoEm?`O professor pediu o cancelamento: ${a.cancelPedidoMotivo||'sem motivo informado'}. Decida na aba Aprovações → Cancelamentos.`:(a&&status(a)==='aprovada'?'Atenção: alterar uma aula aprovada faz ela voltar para aprovação.':''));
+ $('fcanc').hidden=!a||somenteLeitura||!ativa(a)||(fLer&&!!a.cancelPedidoEm);$('fcanc').textContent=dono?'Cancelar aula':'Solicitar cancelamento';
  $('fdel').hidden=!a||somenteLeitura||fLer;$('fdel').textContent='Excluir';
  $('fok').textContent=a?'Salvar alterações':(dono?'Registrar aula':'Solicitar');$('fok').hidden=somenteLeitura||fLer;
- $('fcan').textContent=fLer?'Fechar':'Cancelar';
+ $('fcan').textContent=fLer||a?'Fechar':'Cancelar';
  for(const i of $('form').querySelectorAll('input,select'))i.disabled=somenteLeitura||fLer;
  $('dlg').showModal();
  (a?$('fini'):($('fprof').value?($('fciclo').value?$('fturma'):$('fciclo')):$('fprof'))).focus();
@@ -436,6 +448,22 @@ $('form').addEventListener('submit',async e=>{
  finally{$('fok').disabled=false}
 });
 $('fcan').addEventListener('click',()=>$('dlg').close());
+$('fcanc').addEventListener('click',()=>{const id=editId;$('dlg').close();if(dono)abrirDecisao(id,'cancelada');else abrirPedidoCanc(id)});
+/* professor: pedido de cancelamento (confere o WhatsApp do pedido; a coordenação decide) */
+let pcId=null;
+function abrirPedidoCanc(id){const a=aulas.find(x=>x.id===id);if(!a)return;pcId=id;
+ $('pcsub').textContent=`${a.pratica} · ${cap(fmtDia.format(fromIso(a.data)))} · ${a.inicio}–${a.fim}`;
+ $('pctel').value=ls.get('idomed-tel')||'';$('pcmot').value='';$('pcerr').textContent='';$('dpc').showModal();($('pctel').value?$('pcmot'):$('pctel')).focus()}
+$('pccan').addEventListener('click',()=>$('dpc').close());
+$('pcform').addEventListener('submit',async e=>{e.preventDefault();
+ const tel=$('pctel').value.trim(),mot=$('pcmot').value.trim(),dg=tel.replace(/\D/g,'');
+ if(dg.length<10||dg.length>13){$('pcerr').textContent='Informe o WhatsApp com DDD, o mesmo usado no pedido da aula.';$('pctel').focus();return}
+ if(!mot){$('pcerr').textContent='Conte para a coordenação o motivo do cancelamento.';$('pcmot').focus();return}
+ $('pcok').disabled=true;
+ try{const r=await sb.rpc('pedir_cancelamento',{p_aula:pcId,p_telefone:tel,p_motivo:mot});if(r.error)throw r.error;
+  ls.set('idomed-tel',tel);$('dpc').close();toast('Pedido de cancelamento enviado. A coordenação vai avaliar e responder pelo WhatsApp.');carregarDados()}
+ catch(err){$('pcerr').textContent=msgErro(err)}finally{$('pcok').disabled=false}
+});
 function atualizaGrupos(){
  const pr=praticam($('fcond').value);$('fgrp').hidden=!pr;
  const al=+$('falunos').value,g=+$('fgrupos').value,pg=+$('fporg').value,d=$('fgrpdica');
@@ -454,15 +482,16 @@ $('fdel').addEventListener('click',async()=>{
 
 /* ---------- Aprovações (somente a coordenação) ---------- */
 function renderAprov(){
- const cont={pendente:0,aprovada:0,recusada:0};for(const a of aulas)cont[status(a)]++;
- $('arsumo').textContent=`${cont.pendente} pendente${cont.pendente===1?'':'s'} · ${cont.aprovada} aprovada${cont.aprovada===1?'':'s'} · ${cont.recusada} recusada${cont.recusada===1?'':'s'}`;
- for(const b of $('afilt').children){const f=b.dataset.f;b.classList.toggle('on',f===aFiltro);b.setAttribute('aria-pressed',f===aFiltro);b.textContent={pendente:'Pendentes',aprovada:'Aprovadas',recusada:'Recusadas'}[f]+(cont[f]?' · '+cont[f]:'')}
- const lst=aulas.filter(a=>status(a)===aFiltro).sort((a,b)=>(a.data+a.inicio).localeCompare(b.data+b.inicio));
+ const cont={pendente:0,cancelamento:0,aprovada:0,recusada:0,cancelada:0};for(const a of aulas){cont[status(a)]++;if(ativa(a)&&a.cancelPedidoEm)cont.cancelamento++}
+ const pl=(n,u,p)=>`${n} ${n===1?u:p}`;
+ $('arsumo').textContent=[pl(cont.pendente,'pendente','pendentes'),cont.cancelamento?pl(cont.cancelamento,'pedido de cancelamento','pedidos de cancelamento'):'',pl(cont.aprovada,'aprovada','aprovadas'),pl(cont.recusada,'recusada','recusadas'),cont.cancelada?pl(cont.cancelada,'cancelada','canceladas'):''].filter(Boolean).join(' · ');
+ for(const b of $('afilt').children){const f=b.dataset.f;b.classList.toggle('on',f===aFiltro);b.setAttribute('aria-pressed',f===aFiltro);b.textContent={pendente:'Pendentes',cancelamento:'Cancelamentos',aprovada:'Aprovadas',recusada:'Recusadas',cancelada:'Canceladas'}[f]+(cont[f]?' · '+cont[f]:'');b.classList.toggle('alerta',f==='cancelamento'&&cont.cancelamento>0)}
+ const lst=aulas.filter(a=>aFiltro==='cancelamento'?ativa(a)&&a.cancelPedidoEm:status(a)===aFiltro).sort((a,b)=>(a.data+a.inicio).localeCompare(b.data+b.inicio));
  $('areqs').innerHTML=lst.length?lst.map(a=>{const d=fromIso(a.data),st=status(a),P=PL.PASSOS[a.passo],sdA=PL.semestreDe(a.data);
-  const outros=aulas.filter(o=>o.id!==a.id&&o.data===a.data&&status(o)!=='recusada');
+  const outros=aulas.filter(o=>o.id!==a.id&&o.data===a.data&&ativa(o));
   const cAp=outros.filter(o=>status(o)==='aprovada'),cPe=outros.filter(o=>status(o)==='pendente');
   const desc=o=>`${esc(o.pratica)} (${esc(o.inicio)}–${esc(o.fim)}, ${esc(o.professor)})`;
-  const av=a.passo&&st!=='recusada'?[...avisosPara(a.data,a.passo,a.pecas.map(q=>q.id),a.id,a.inicio),...avisosTurma(a)]:[];
+  const av=a.passo&&ativa(a)&&aFiltro!=='cancelamento'?[...avisosPara(a.data,a.passo,a.pecas.map(q=>q.id),a.id,a.inicio),...avisosTurma(a)]:[];
   const bloqApr=aFiltro==='pendente'&&cAp.length>0;
   const pcs=a.pecas.map(q=>{const p=pecas.find(x=>x.id===q.id);const pa=papelDe(q.id);const ant=antesDe(q.id,a.data,a.id);const des=p&&a.passo?`${PL.desgaste(pa,ant)}→${PL.desgaste(pa,[...ant,{s:a.passo,sem:sdA.sem}])}%`:'';
    return`<span title="${esc(q.segmento)}">${esc(q.codigo)} · ${esc(PL.PAPEIS[pa]?.nome||'')}${des?' · '+des:''}</span>`}).join('');
@@ -471,15 +500,17 @@ function renderAprov(){
   <div class="tel">WhatsApp: ${a.telefone?esc(a.telefone):'não informado'}</div>
   ${txtTurma(a)?`<div class="tel turma">Turma: ${esc(txtTurma(a))}</div>`:''}
   ${a.pecas.length?`<div class="pcs">${pcs}</div>`:''}
-  ${cAp.length&&st!=='recusada'?`<div class="bad">Já existe aula aprovada neste dia: ${cAp.map(desc).join('; ')}.</div>`:''}
+  ${cAp.length&&ativa(a)?`<div class="bad">Já existe aula aprovada neste dia: ${cAp.map(desc).join('; ')}.</div>`:''}
   ${cPe.length&&st==='pendente'?`<div class="alt">Outra solicitação pendente para o mesmo dia: ${cPe.map(desc).join('; ')}. Só uma pode ser aprovada.</div>`:''}
   ${bloqueio(a.data)?.tipoB==='con'?'<div class="alt">Segunda-feira: data sob consulta.</div>':''}
   ${av.map(x=>`<div class="alt">${esc(x)}</div>`).join('')}
   ${a.data<hojeIso&&aFiltro==='pendente'?'<div class="alt">A data desta solicitação já passou.</div>':''}
   ${aFiltro==='recusada'&&a.motivo?`<div class="alt" style="color:var(--rec)">Justificativa: ${esc(a.motivo)}</div>`:''}${aFiltro==='aprovada'&&a.motivo?`<div class="alt" style="color:var(--mute)">Observação: ${esc(a.motivo)}</div>`:''}
-  ${aFiltro!=='pendente'&&a.notificadoEm?`<div class="env">${ICO.aprovada} Devolutiva aberta no WhatsApp em ${esc(ddmm(String(a.notificadoEm).slice(0,10)))}</div>`:''}</div>
-  <div class="acts">${aFiltro==='pendente'?`<button class="btn del" data-rec="${esc(a.id)}">Recusar</button><button class="btn pri" data-ok="${esc(a.id)}"${bloqApr?' disabled title="Já existe aula aprovada neste dia"':''}>Aprovar</button>`:`<button class="btn" data-volta="${esc(a.id)}">Voltar para pendente</button>${linkWA(a)?`<a class="btn wa sm" data-wa="${esc(a.id)}" href="${esc(linkWA(a))}" target="_blank" rel="noopener">${a.notificadoEm?'Reenviar':'Enviar'} devolutiva</a>`:''}`}</div></li>`}).join('')
-  :`<li class="vz">${{pendente:'Nenhuma solicitação aguardando aprovação.',aprovada:'Nenhuma aula aprovada ainda.',recusada:'Nenhuma solicitação recusada.'}[aFiltro]}</li>`;
+  ${a.cancelPedidoEm&&ativa(a)?`<div class="cpd-msg"><b>Pedido de cancelamento do professor${/^\d{4}-/.test(String(a.cancelPedidoEm))?' em '+esc(ddmm(String(a.cancelPedidoEm).slice(0,10))):''}:</b> ${esc(a.cancelPedidoMotivo||'sem motivo informado')}</div>`:''}
+  ${st==='cancelada'?`<div class="alt" style="color:var(--mute)">Cancelada${a.canceladoEm?' em '+esc(ddmm(String(a.canceladoEm).slice(0,10))):''}${a.cancelMotivo?' · Motivo: '+esc(a.cancelMotivo):''}${a.cancelPedidoMotivo&&!a.cancelMotivo.includes(a.cancelPedidoMotivo)?' · Pedido do professor: '+esc(a.cancelPedidoMotivo):''}</div>`:''}
+  ${aFiltro!=='pendente'&&aFiltro!=='cancelamento'&&a.notificadoEm?`<div class="env">${ICO.aprovada} Devolutiva aberta no WhatsApp em ${esc(ddmm(String(a.notificadoEm).slice(0,10)))}</div>`:''}</div>
+  <div class="acts">${aFiltro==='cancelamento'?`<button class="btn" data-manter="${esc(a.id)}">Manter aula</button><button class="btn del" data-canc="${esc(a.id)}">Cancelar aula</button>`:aFiltro==='pendente'?`<button class="btn del" data-rec="${esc(a.id)}">Recusar</button><button class="btn pri" data-ok="${esc(a.id)}"${bloqApr?' disabled title="Já existe aula aprovada neste dia"':''}>Aprovar</button>`:`${st==='aprovada'?`<button class="btn del" data-canc="${esc(a.id)}">Cancelar aula</button>`:''}<button class="btn" data-volta="${esc(a.id)}">${st==='cancelada'?'Reativar (volta para pendente)':'Voltar para pendente'}</button>${linkWA(a)?`<a class="btn wa sm" data-wa="${esc(a.id)}" href="${esc(linkWA(a))}" target="_blank" rel="noopener">${a.notificadoEm?'Reenviar':'Enviar'} devolutiva</a>`:''}`}</div></li>`}).join('')
+  :`<li class="vz">${{pendente:'Nenhuma solicitação aguardando aprovação.',cancelamento:'Nenhum pedido de cancelamento.',aprovada:'Nenhuma aula aprovada ainda.',recusada:'Nenhuma solicitação recusada.',cancelada:'Nenhuma aula cancelada.'}[aFiltro]}</li>`;
 }
 /* ---------- Devolutiva por WhatsApp ---------- */
 const numWA=t=>{let d=String(t||'').replace(/\D/g,'');if(d.length===10||d.length===11)d='55'+d;return d.length>=12&&d.length<=13?d:''};
@@ -504,6 +535,10 @@ function msgWA(a,st,texto){
  if(st==='aprovada'){
   linhas.push(`Sua solicitação de aula prática na ${uni.nome} foi APROVADA.`,'',`Data: ${dia}`,`Horário: ${a.inicio} às ${a.fim}`,`Prática: ${a.pratica}`,`Turma: ${a.turma}`,...(txtTurma(a)?[`Formato: ${txtTurma(a)}`]:[]),'','Peças reservadas:',...a.pecas.map(q=>`• ${q.codigo} – ${q.segmento||'peça'}`));
   if(texto)linhas.push('',`Observação da coordenação: ${texto}`);
+ }else if(st==='cancelada'){
+  linhas.push(a.cancelPedidoEm?`Seu pedido de cancelamento foi aceito: a aula prática na ${uni.nome} foi CANCELADA.`:`Sua aula prática na ${uni.nome} foi CANCELADA pela coordenação.`,'',`Data: ${dia}`,`Horário: ${a.inicio} às ${a.fim}`,`Prática: ${a.pratica}`,`Turma: ${a.turma}`,'',`Motivo: ${texto||'—'}`,'',`A data foi liberada. Se quiser, faça uma nova solicitação: ${LINK_PROF}`);
+ }else if(st==='mantida'){
+  linhas.push(`Seu pedido de cancelamento da aula prática na ${uni.nome} não foi aceito: a aula continua ${status(a)==='aprovada'?'confirmada':'em avaliação'}.`,'',`Data: ${dia}`,`Horário: ${a.inicio} às ${a.fim}`,`Prática: ${a.pratica}`,'',`Justificativa: ${texto||'—'}`);
  }else{
   linhas.push(`Sua solicitação de aula prática na ${uni.nome} não pôde ser aprovada.`,'',`Data solicitada: ${dia}, ${a.inicio} às ${a.fim}`,`Prática: ${a.pratica}`,'',`Justificativa: ${texto||'—'}`,'',`Se quiser, faça uma nova solicitação: ${LINK_PROF}`);
  }
@@ -513,7 +548,7 @@ function msgWA(a,st,texto){
 function linkWA(a,st,texto){
  const n=numWA(a.telefone);if(!n)return'';
  st=st||status(a);if(st==='pendente')return'';
- return`https://wa.me/${n}?text=${encodeURIComponent(msgWA(a,st,texto??a.motivo))}`;
+ return`https://wa.me/${n}?text=${encodeURIComponent(msgWA(a,st,texto??(st==='cancelada'?a.cancelMotivo:a.motivo)))}`;
 }
 async function marcarAvisado(id){
  const a=aulas.find(x=>x.id===id);const agora=new Date().toISOString();
@@ -526,9 +561,16 @@ async function decidir(id,st,motivo){
  const a=aulas.find(x=>x.id===id);if(!a)return false;
  if(st==='aprovada'&&aulas.some(o=>o.id!==a.id&&o.data===a.data&&status(o)==='aprovada')){toast('Não é possível aprovar: já existe aula aprovada neste dia.');return false}
  try{
-  const r=await sb.from('aulas').update({status:st,motivo:st==='pendente'?'':(motivo||''),decidido_em:st==='pendente'?null:new Date().toISOString(),notificado_em:null}).eq('id',id);
+  const agora=new Date().toISOString();
+  const upd=st==='cancelada'?{status:'cancelada',cancelado_em:agora,cancel_motivo:motivo||'',notificado_em:null}
+   :st==='mantida'?{cancel_pedido_em:null,cancel_pedido_motivo:'',notificado_em:null}
+   :{status:st,motivo:st==='pendente'?'':(motivo||''),decidido_em:st==='pendente'?null:agora,notificado_em:null,...(st==='pendente'?{cancelado_em:null,cancel_motivo:'',cancel_pedido_em:null,cancel_pedido_motivo:''}:{})};
+  const r=await sb.from('aulas').update(upd).eq('id',id);
   if(r.error)throw r.error;
-  a.status=st;a.motivo=st==='pendente'?'':(motivo||'');a.notificadoEm=null;recalcPapeis();renderTudo();carregarDados();
+  if(st==='cancelada'){a.status='cancelada';a.canceladoEm=agora;a.cancelMotivo=motivo||''}
+  else if(st==='mantida'){a.cancelPedidoEm=null;a.cancelPedidoMotivo=''}
+  else{a.status=st;a.motivo=st==='pendente'?'':(motivo||'');if(st==='pendente'){a.canceladoEm=null;a.cancelMotivo='';a.cancelPedidoEm=null;a.cancelPedidoMotivo=''}}
+  a.notificadoEm=null;recalcPapeis();renderTudo();carregarDados();
   if(st==='pendente')toast('Solicitação voltou para pendente.');
   return true;
  }catch(e){toast(msgErro(e));renderTudo();return false}
@@ -538,13 +580,14 @@ let decId=null,decSt='aprovada';
 function prevDec(){const a=aulas.find(x=>x.id===decId);if(a)$('dprev').textContent=msgWA(a,decSt,$('dmsg').value.trim())}
 function abrirDecisao(id,st){
  const a=aulas.find(x=>x.id===id);if(!a)return;decId=id;decSt=st;
- const rec=st==='recusada';
- $('dtit2').textContent=rec?'Recusar solicitação':'Aprovar solicitação';
+ const rec=st==='recusada',can=st==='cancelada',man=st==='mantida',obr=rec||can||man;
+ $('dtit2').textContent=can?'Cancelar aula':man?'Manter aula (recusar o cancelamento)':rec?'Recusar solicitação':'Aprovar solicitação';
  $('dsub2').textContent=`${a.pratica} · ${ddmm(a.data)} · ${a.professor}`;
- $('dlab').firstChild.textContent=rec?'Justificativa para o professor ':'Observação para o professor ';
- $('dlab').querySelector('small').textContent=rec?'(obrigatória, vai na devolutiva)':'(opcional, vai na devolutiva)';
- $('dmsg').value='';$('dmsg').placeholder=rec?'Ex.: As peças estarão em preparo nesta data. Sugerimos quinta-feira, 18/02.':'Ex.: Chegar 15 minutos antes para a paramentação.';
- $('dok').textContent=rec?'Recusar':'Aprovar';$('dok').className='btn '+(rec?'del':'pri');
+ $('dlab').firstChild.textContent=can?'Motivo do cancelamento ':obr?'Justificativa para o professor ':'Observação para o professor ';
+ $('dlab').querySelector('small').textContent=obr?'(obrigatório, vai na devolutiva)':'(opcional, vai na devolutiva)';
+ $('dmsg').value=can&&a.cancelPedidoMotivo?'A pedido do professor: '+a.cancelPedidoMotivo:'';
+ $('dmsg').placeholder=can?'Ex.: Manutenção do laboratório nesta data.':man?'Ex.: As peças já estão descongeladas para esta aula.':rec?'Ex.: As peças estarão em preparo nesta data. Sugerimos quinta-feira, 18/02.':'Ex.: Chegar 15 minutos antes para a paramentação.';
+ $('dok').textContent=can?'Cancelar aula':man?'Manter aula':rec?'Recusar':'Aprovar';$('dok').className='btn '+(rec||can?'del':'pri');
  $('derr').textContent='';$('dpasso1').hidden=false;$('dpasso2').hidden=true;prevDec();
  $('ddec').showModal();$('dmsg').focus();
 }
@@ -553,11 +596,11 @@ $('dcan').addEventListener('click',()=>$('ddec').close());
 $('dfim').addEventListener('click',()=>$('ddec').close());
 $('dform').addEventListener('submit',async e=>{e.preventDefault();
  const txt=$('dmsg').value.trim();
- if(decSt==='recusada'&&!txt){$('derr').textContent='Escreva a justificativa: ela vai para o professor.';$('dmsg').focus();return}
+ if(['recusada','cancelada','mantida'].includes(decSt)&&!txt){$('derr').textContent=decSt==='cancelada'?'Escreva o motivo do cancelamento: ele vai para o professor.':'Escreva a justificativa: ela vai para o professor.';$('dmsg').focus();return}
  $('dok').disabled=true;const ok=await decidir(decId,decSt,txt);$('dok').disabled=false;
  if(!ok){$('derr').textContent='Não foi possível registrar a decisão.';return}
  const a=aulas.find(x=>x.id===decId),link=a?linkWA(a,decSt,txt):'';
- $('dfeito').textContent=decSt==='aprovada'?'Aula aprovada.':'Solicitação recusada.';
+ $('dfeito').textContent={aprovada:'Aula aprovada.',recusada:'Solicitação recusada.',cancelada:'Aula cancelada. A data foi liberada na agenda dos professores.',mantida:'Pedido de cancelamento recusado. A aula continua na agenda.'}[decSt];
  $('dwatxt').textContent=link?'Agora envie a devolutiva ao professor pelo WhatsApp: a conversa abre com a mensagem pronta, é só tocar em enviar.':'O professor não informou um WhatsApp válido. A devolutiva não pode ser enviada por aqui.';
  $('dwa').hidden=!link;if(link)$('dwa').href=link;
  $('dpasso1').hidden=true;$('dpasso2').hidden=false;
@@ -569,6 +612,8 @@ $('areqs').addEventListener('click',async e=>{
  const b=e.target.closest('button');if(!b)return;
  if(b.dataset.ok)abrirDecisao(b.dataset.ok,'aprovada');
  else if(b.dataset.rec)abrirDecisao(b.dataset.rec,'recusada');
+ else if(b.dataset.canc)abrirDecisao(b.dataset.canc,'cancelada');
+ else if(b.dataset.manter)abrirDecisao(b.dataset.manter,'mantida');
  else if(b.dataset.volta){b.disabled=true;await decidir(b.dataset.volta,'pendente');}
 });
 

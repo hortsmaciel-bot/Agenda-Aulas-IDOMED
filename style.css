@@ -407,3 +407,24 @@ input:focus,select:focus,textarea:focus{border-color:var(--teal);outline:none;bo
 #vpra{display:block}
 #vpra .tab td.c4{font-size:13.5px;color:var(--mute)}
 @media(max-width:600px){#prtb .c4{grid-column:1;grid-row:4;justify-self:start}#prtb .c5{grid-row:1/5}}
+/* cancelamento */
+:root{--can:light-dark(#5d6b69,#a9b8b5);--canbg:light-dark(#eef1f0,#1a2725)}
+.badge.can{background:var(--canbg);color:var(--can)}
+.badge.cpd{background:var(--recbg);color:var(--rec)}
+.req.s-cancelada{border-left-color:var(--can)}
+.dots i.s-cancelada{background:var(--can)}
+.grid .cp{display:block;font-size:10.5px;font-weight:600;color:var(--rec);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:2px}
+.grid .cx{display:flex;align-items:center;gap:3px;font-size:11px;font-weight:600;color:var(--can);white-space:nowrap;overflow:hidden}
+.grid .cx span{text-decoration:line-through;text-decoration-thickness:1px;overflow:hidden;text-overflow:ellipsis}
+.grid .cx svg{flex:none}
+.cancs{margin:14px 0 14px;border-top:1px dashed var(--line);padding-top:10px}
+.cancs .sec{margin:0 0 6px}
+.cancs ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.cancs li{display:grid;grid-template-columns:62px 1fr;gap:10px;padding:10px 12px;border-radius:12px;background:var(--canbg);opacity:.92}
+.cancs li strong{text-decoration:line-through;text-decoration-color:var(--can);color:var(--can);font-weight:600}
+.cancs .hr{font-weight:600;color:var(--can);display:grid;align-content:start;font-size:14px}.cancs .hr small{font-weight:400;font-size:11.5px}
+.cancs .m{display:block;font-size:12.5px;color:var(--mute);margin-top:3px}
+.cpd-msg{margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--recbg);color:var(--rec);font-size:13.5px}
+.seglist button.alerta{color:var(--rec);font-weight:600}
+@media(max-width:600px){.grid .cp,.grid .cx{display:none}}
+.pc-hint{color:var(--rec)!important;font-size:12.5px;margin-top:6px;display:block}

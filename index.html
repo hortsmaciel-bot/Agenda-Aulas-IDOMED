@@ -102,7 +102,7 @@
     <span style="color:var(--pend)"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.6"/></svg>Data em avaliação pela coordenação</span>
     <span><i style="background:var(--goldbg);border:1px solid var(--gold)"></i>Feriado: bloqueado</span>
     <span><i style="background:repeating-linear-gradient(135deg,transparent 0 3px,var(--mute) 3px 4px);border:1px solid var(--line)"></i>Segunda-feira: sob consulta</span>
-    <span><i style="background:repeating-linear-gradient(135deg,#cfe2f1 0 3px,#f5f9fc 3px 6px);border:1px solid #c9dcec"></i>Descong.: algumas peças travadas (as demais seguem livres)</span><span><i style="background:repeating-linear-gradient(135deg,#f6dfb5 0 3px,#fdf3e3 3px 6px);border:1px solid #ecd3a6"></i>Descong.?: peças de pedido em avaliação</span>
+    <span><i style="background:repeating-linear-gradient(135deg,#cfe2f1 0 3px,#f5f9fc 3px 6px);border:1px solid #c9dcec"></i>Descong.: algumas peças travadas (as demais seguem livres)</span><span><i style="background:repeating-linear-gradient(135deg,#f6dfb5 0 3px,#fdf3e3 3px 6px);border:1px solid #ecd3a6"></i>Descong.?: peças de pedido em avaliação</span><span id="legcanc" hidden><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="#5d6b69" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M3.8 12.2l8.4-8.4"/></svg>Aula cancelada (lembrete, só a coordenação vê)</span>
    </div>
   </section>
   <aside class="card" aria-live="polite">
@@ -122,7 +122,7 @@
    <div class="apr-h">
     <div><h2>Aprovação de agendamentos</h2><p id="arsumo"></p></div>
     <div class="seglist" id="afilt" role="group" aria-label="Filtrar solicitações">
-     <button data-f="pendente" class="on">Pendentes</button><button data-f="aprovada">Aprovadas</button><button data-f="recusada">Recusadas</button>
+     <button data-f="pendente" class="on">Pendentes</button><button data-f="cancelamento">Cancelamentos</button><button data-f="aprovada">Aprovadas</button><button data-f="recusada">Recusadas</button><button data-f="cancelada">Canceladas</button>
     </div>
    </div>
    <ul class="reqs" id="areqs"></ul>
@@ -216,10 +216,23 @@
   <p class="err" id="ferr" role="alert"></p>
   <div class="acts">
    <button type="button" class="btn del" id="fdel" hidden>Excluir</button>
+   <button type="button" class="btn del" id="fcanc" hidden>Cancelar aula</button>
    <span class="sp"></span>
    <button type="button" class="btn" id="fcan">Cancelar</button>
    <button type="submit" class="btn pri" id="fok">Solicitar</button>
   </div>
+ </form>
+</dialog>
+
+<!-- Diálogo: professor pede o cancelamento de uma aula -->
+<dialog id="dpc">
+ <div class="dh"><div><h3>Solicitar cancelamento</h3><p id="pcsub"></p></div></div>
+ <form id="pcform" novalidate>
+  <p class="dica" style="margin:0">O cancelamento passa pela coordenação. Enquanto ela não decidir, a aula continua na agenda. A resposta chega pelo WhatsApp.</p>
+  <label>Seu WhatsApp <small>(o mesmo informado no pedido da aula)</small><input id="pctel" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="(21) 99999-9999"></label>
+  <label>Motivo do cancelamento<textarea id="pcmot" maxlength="400" placeholder="Ex.: A turma terá prova nesta data."></textarea></label>
+  <p class="err" id="pcerr" role="alert"></p>
+  <div class="acts"><span class="sp"></span><button type="button" class="btn" id="pccan">Voltar</button><button type="submit" class="btn del" id="pcok">Pedir cancelamento</button></div>
  </form>
 </dialog>
 
