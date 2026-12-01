@@ -196,6 +196,15 @@
    <label>Turma<input id="fturma" required maxlength="80" placeholder="Ex.: 5º período – Turma B"></label>
   </div>
   <div class="row">
+   <label>Alunos na turma<input id="falunos" type="number" min="1" max="300" step="1" inputmode="numeric" placeholder="Ex.: 40"></label>
+   <label>Como será a aula<select id="fcond"><option value="">Selecione</option><option value="demo">Só demonstração do professor</option><option value="pratica">Os alunos praticam</option><option value="misto">Demonstração + prática dos alunos</option></select></label>
+  </div>
+  <div class="row" id="fgrp" hidden>
+   <label>Quantos grupos<input id="fgrupos" type="number" min="1" max="50" step="1" inputmode="numeric" placeholder="Ex.: 4"></label>
+   <label>Alunos por grupo<input id="fporg" type="number" min="1" max="100" step="1" inputmode="numeric" placeholder="Ex.: 10"></label>
+  </div>
+  <p class="dica" id="fgrpdica" hidden></p>
+  <div class="row">
    <label>Início da aula<input id="fini" type="time" step="300" required></label>
    <label>Término da aula<input id="ffim" type="time" step="300" required></label>
   </div>

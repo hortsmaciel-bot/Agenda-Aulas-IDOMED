@@ -226,7 +226,7 @@ async function carregarDados(){
  recalcPapeis();renderTudo();if($('dlg').open)renderForm();
 }
 function normAula(id,x){
- return{id,data:String(x.data||''),professor:String(x.professor||''),turma:String(x.turma||''),ciclo:String(x.ciclo||''),inicio:String(x.inicio||'').slice(0,5),fim:String(x.fim||'').slice(0,5),status:String(x.status||'pendente'),motivo:String(x.motivo||''),telefone:String(x.telefone||''),notificadoEm:x.notificado_em||null,avisos:Array.isArray(x.avisos)?x.avisos.map(String):[],
+ return{id,data:String(x.data||''),professor:String(x.professor||''),turma:String(x.turma||''),ciclo:String(x.ciclo||''),inicio:String(x.inicio||'').slice(0,5),fim:String(x.fim||'').slice(0,5),status:String(x.status||'pendente'),motivo:String(x.motivo||''),telefone:String(x.telefone||''),notificadoEm:x.notificado_em||null,alunos:+x.alunos||0,conducao:['demo','pratica','misto'].includes(x.conducao)?x.conducao:'',grupos:+x.grupos||0,porGrupo:+x.por_grupo||0,avisos:Array.isArray(x.avisos)?x.avisos.map(String):[],
   pratica:String(x.pratica||''),passo:PL.PASSOS[x.passo]?String(x.passo):'',
   pecas:(Array.isArray(x.pecas)?x.pecas:[]).filter(q=>q&&q.id).map(q=>({id:String(q.id),codigo:String(q.codigo||''),segmento:String(q.segmento||''),papel:PL.PAPEIS[q.papel]?String(q.papel):''})),
   criadoEm:x.criado_em,atualizadoEm:String(x.atualizado_em||'')};
@@ -301,7 +301,7 @@ function renderDia(){
    c.innerHTML+=`<div class="bloq desc-msg"><strong>${SNOW} Peças em descongelamento neste dia</strong>${ap.length?`<span><b>Bloqueadas:</b> ${ap.map(g=>`${esc(g.c.join(', '))} (para ${esc(aulaTxt(g.a))})`).join('; ')}.</span>`:''}${pe.length?`<span class="dp"><b>Em avaliação:</b> ${pe.map(g=>`${esc(g.c.join(', '))} (para ${esc(aulaTxt(g.a))})`).join('; ')}. Se a coordenação aprovar essa solicitação, estas peças estarão descongelando nesta data.</span>`:''}<span>As demais peças da unidade seguem livres para agendamento.</span></div>`}}
  if(oc)c.innerHTML+=`<div class="bloq res-msg s-${oc.st}"><strong>${ICO[oc.st]}${oc.st==='aprovada'?'Data reservada':'Data em avaliação pela coordenação'}</strong><span>Já existe uma prática agendada neste dia. É possível apenas uma prática por dia${dono?'.':': escolha outra data.'}</span></div>`;
  if(lst.length)c.insertAdjacentHTML('beforeend','<ul class="lista">'+lst.map(a=>{const st=status(a);
-  return`<li><button class="item" data-id="${esc(a.id)}"><span class="hr">${esc(a.inicio)}<small>até ${esc(a.fim)}</small></span><span><strong>${esc(a.pratica)}</strong><span class="m">${[a.professor,PL.CICLOS[a.ciclo]||a.ciclo,a.turma].filter(Boolean).map(esc).join(' · ')}</span>${a.pecas.length?`<span class="pcs">${a.pecas.map(q=>`<span title="${esc(q.segmento)}">${esc(q.codigo)}</span>`).join('')}</span>`:''}<span style="display:block;margin-top:8px">${badge(st)}</span></span></button></li>`}).join('')+'</ul>');
+  return`<li><button class="item" data-id="${esc(a.id)}"><span class="hr">${esc(a.inicio)}<small>até ${esc(a.fim)}</small></span><span><strong>${esc(a.pratica)}</strong><span class="m">${[a.professor,PL.CICLOS[a.ciclo]||a.ciclo,a.turma].filter(Boolean).map(esc).join(' · ')}</span>${dono&&txtTurma(a)?`<span class="m">${esc(txtTurma(a))}</span>`:''}${a.pecas.length?`<span class="pcs">${a.pecas.map(q=>`<span title="${esc(q.segmento)}">${esc(q.codigo)}</span>`).join('')}</span>`:''}<span style="display:block;margin-top:8px">${badge(st)}</span></span></button></li>`}).join('')+'</ul>');
  else if(!bl)c.insertAdjacentHTML('beforeend','<p class="vazio">Dia livre para agendamento.</p>');
  $('nova').hidden=somenteLeitura;$('nova').disabled=!podeSolicitar(sel);
  $('nova').textContent=oc?(oc.st==='aprovada'?'Data já reservada':'Data em avaliação'):bl?.tipoB==='fer'?'Agendamento bloqueado':bl?.tipoB==='con'?(dono?'Registrar aula (coordenação)':'Agendamento sob consulta'):(dono?'Registrar aula neste dia':'Solicitar aula neste dia');
@@ -339,6 +339,7 @@ function abrir(id){
  $('fprof').value=a?a.professor:(ls.get('idomed-prof')||'');$('ftel').value=a?a.telefone:(ls.get('idomed-tel')||'');
  $('fciclo').value=a?.ciclo||ls.get('idomed-ciclo')||'';$('fturma').value=a?a.turma:(ls.get('idomed-turma')||'');
  $('fini').value=a?a.inicio:'';$('ffim').value=a?a.fim:'';
+ $('falunos').value=a?.alunos||'';$('fcond').value=a?.conducao||'';$('fgrupos').value=a?.grupos||'';$('fporg').value=a?.porGrupo||'';atualizaGrupos();
  $('fpasso').dataset.v=a?.passo||'';$('fpasso').value='';
  fSel=new Set((a?.pecas||[]).map(q=>q.id));fToque=!!a;
  renderForm();
@@ -399,10 +400,16 @@ $('fplist').addEventListener('change',e=>{const i=e.target;if(i.type!=='checkbox
 $('form').addEventListener('submit',async e=>{
  e.preventDefault();if(fLer)return;
  $('ferr').style.color='';
- const v={professor:$('fprof').value.trim(),telefone:$('ftel').value.trim(),ciclo:$('fciclo').value,turma:$('fturma').value.trim(),inicio:$('fini').value,fim:$('ffim').value,passo:$('fpasso').value};
+ const v={professor:$('fprof').value.trim(),telefone:$('ftel').value.trim(),ciclo:$('fciclo').value,turma:$('fturma').value.trim(),inicio:$('fini').value,fim:$('ffim').value,passo:$('fpasso').value,alunos:+$('falunos').value||0,conducao:$('fcond').value,grupos:+$('fgrupos').value||0,porGrupo:+$('fporg').value||0};
+ if(!praticam(v.conducao)){v.grupos=0;v.porGrupo=0}
  const falta=[['professor','Preencha o nome do professor.'],['ciclo','Selecione o ciclo.'],['turma','Informe a turma.'],['inicio','Preencha o horário de início.'],['fim','Preencha o horário de término.'],['passo','Selecione a prática.']].find(([k])=>!v[k]);
  if(falta){$('ferr').textContent=falta[1];return}
  if(v.fim<=v.inicio){$('ferr').textContent='O término precisa ser depois do início.';return}
+ if(!dono||v.alunos||v.conducao){
+  if(!(v.alunos>=1&&v.alunos<=300)){$('ferr').textContent='Informe quantos alunos tem a turma (1 a 300).';$('falunos').focus();return}
+  if(!v.conducao){$('ferr').textContent='Informe como será a aula: só demonstração ou com prática dos alunos.';$('fcond').focus();return}
+  if(praticam(v.conducao)&&!(v.grupos>=1&&v.grupos<=50&&v.porGrupo>=1&&v.porGrupo<=100)){$('ferr').textContent='Informe quantos grupos e quantos alunos por grupo.';$('fgrupos').focus();return}
+ }
  {const dg=v.telefone.replace(/\D/g,'');if((!dono||dg)&&(dg.length<10||dg.length>13)){$('ferr').textContent='Informe o WhatsApp com DDD, por exemplo (21) 99999-9999.';$('ftel').focus();return}}
  if(!fSel.size){$('ferr').textContent='Selecione ao menos uma peça para a aula.';return}
  if(!dono){const bad=[...fSel].map(id=>pecas.find(p=>p.id===id)).filter(p=>p&&(descDaPeca(p.id,fData,editId).aprov.length||!liberada(p,v.passo)));
@@ -410,17 +417,17 @@ $('form').addEventListener('submit',async e=>{
  {const oc=ocupacaoDia(fData,editId);if(oc){$('ferr').textContent=msgOcupada(oc);return}}
  if(!fAnt&&!podeSolicitar(fData)){$('ferr').textContent='Esta data está bloqueada para agendamento.';return}
  const agora=new Date().toISOString(),sdS=PL.semestreDe(fData);
- const avisos=avisosPara(fData,v.passo,[...fSel],editId,v.inicio);
+ const avisos=[...avisosPara(fData,v.passo,[...fSel],editId,v.inicio),...avisosTurma({...v,pecas:[...fSel]})];
  const pcs=[...fSel].map(id=>{const p=pecas.find(x=>x.id===id);return{id,codigo:p?.codigo||'',segmento:p?.segmento||'',papel:papelDe(id)}});
  ls.set('idomed-prof',v.professor);ls.set('idomed-tel',v.telefone);ls.set('idomed-ciclo',v.ciclo);ls.set('idomed-turma',v.turma);
  $('fok').disabled=true;
  try{
   let r;
   if(dono){
-   const row={unidade_id:uni.id,data:fData,inicio:v.inicio,fim:v.fim,professor:v.professor,telefone:v.telefone,ciclo:v.ciclo,turma:v.turma,passo:v.passo,pratica:PL.PASSOS[v.passo].nome,janela:sdS.chave,pecas:pcs,avisos,atualizado_em:agora};
+   const row={unidade_id:uni.id,data:fData,inicio:v.inicio,fim:v.fim,professor:v.professor,telefone:v.telefone,ciclo:v.ciclo,turma:v.turma,passo:v.passo,pratica:PL.PASSOS[v.passo].nome,janela:sdS.chave,pecas:pcs,avisos,alunos:v.alunos||null,conducao:v.conducao,grupos:v.grupos||null,por_grupo:v.porGrupo||null,atualizado_em:agora};
    r=editId?await sb.from('aulas').update(row).eq('id',editId):await sb.from('aulas').insert({...row,status:'aprovada',decidido_em:agora});
   }else{
-   r=await sb.rpc('solicitar_aula',{p_unidade:uni.id,p_data:fData,p_inicio:v.inicio,p_fim:v.fim,p_professor:v.professor,p_ciclo:v.ciclo,p_turma:v.turma,p_passo:v.passo,p_pratica:PL.PASSOS[v.passo].nome,p_pecas:pcs,p_avisos:avisos,p_telefone:v.telefone});
+   r=await sb.rpc('solicitar_aula',{p_unidade:uni.id,p_data:fData,p_inicio:v.inicio,p_fim:v.fim,p_professor:v.professor,p_ciclo:v.ciclo,p_turma:v.turma,p_passo:v.passo,p_pratica:PL.PASSOS[v.passo].nome,p_pecas:pcs,p_avisos:avisos,p_telefone:v.telefone,p_alunos:v.alunos,p_conducao:v.conducao,p_grupos:v.grupos||null,p_por_grupo:v.porGrupo||null});
   }
   if(r.error)throw r.error;
   $('dlg').close();toast(dono?(editId?'Aula atualizada.':'Aula registrada e aprovada.'):'Solicitação enviada. Aguarde a aprovação da coordenação.');
@@ -429,6 +436,14 @@ $('form').addEventListener('submit',async e=>{
  finally{$('fok').disabled=false}
 });
 $('fcan').addEventListener('click',()=>$('dlg').close());
+function atualizaGrupos(){
+ const pr=praticam($('fcond').value);$('fgrp').hidden=!pr;
+ const al=+$('falunos').value,g=+$('fgrupos').value,pg=+$('fporg').value,d=$('fgrpdica');
+ if(pr&&g&&pg){d.hidden=false;const t=g*pg;d.textContent=`${g} grupo${g>1?'s':''} × ${pg} aluno${pg>1?'s':''} = ${t} alunos`+(al&&t!==al?` · a turma tem ${al}: confira os números.`:'.');d.style.color=al&&t!==al?'var(--pend)':''}
+ else d.hidden=true;
+}
+for(const id of ['fcond','falunos','fgrupos','fporg'])$(id).addEventListener('input',atualizaGrupos);
+$('fcond').addEventListener('change',atualizaGrupos);
 $('fdel').addEventListener('click',async()=>{
  if(!delArmado){delArmado=true;$('fdel').textContent='Confirmar exclusão';return}
  try{
@@ -447,13 +462,14 @@ function renderAprov(){
   const outros=aulas.filter(o=>o.id!==a.id&&o.data===a.data&&status(o)!=='recusada');
   const cAp=outros.filter(o=>status(o)==='aprovada'),cPe=outros.filter(o=>status(o)==='pendente');
   const desc=o=>`${esc(o.pratica)} (${esc(o.inicio)}–${esc(o.fim)}, ${esc(o.professor)})`;
-  const av=a.passo&&st!=='recusada'?avisosPara(a.data,a.passo,a.pecas.map(q=>q.id),a.id,a.inicio):[];
+  const av=a.passo&&st!=='recusada'?[...avisosPara(a.data,a.passo,a.pecas.map(q=>q.id),a.id,a.inicio),...avisosTurma(a)]:[];
   const bloqApr=aFiltro==='pendente'&&cAp.length>0;
   const pcs=a.pecas.map(q=>{const p=pecas.find(x=>x.id===q.id);const pa=papelDe(q.id);const ant=antesDe(q.id,a.data,a.id);const des=p&&a.passo?`${PL.desgaste(pa,ant)}→${PL.desgaste(pa,[...ant,{s:a.passo,sem:sdA.sem}])}%`:'';
    return`<span title="${esc(q.segmento)}">${esc(q.codigo)} · ${esc(PL.PAPEIS[pa]?.nome||'')}${des?' · '+des:''}</span>`}).join('');
   return`<li class="req s-${st}"><div class="dt"><strong>${d.getDate()}</strong><span>${esc(fmtMesC.format(d).replace(/\./g,''))}</span></div>
   <div><h3>${esc(a.pratica)}${P?' '+FMT(P.fmt):''}</h3><div class="m">${esc(a.inicio)}–${esc(a.fim)} · ${esc(a.professor)}${a.ciclo?' · '+esc(PL.CICLOS[a.ciclo]||a.ciclo):''}${a.turma?' · '+esc(a.turma):''}${' · '+sdA.sem+'º semestre'}</div>
   <div class="tel">WhatsApp: ${a.telefone?esc(a.telefone):'não informado'}</div>
+  ${txtTurma(a)?`<div class="tel turma">Turma: ${esc(txtTurma(a))}</div>`:''}
   ${a.pecas.length?`<div class="pcs">${pcs}</div>`:''}
   ${cAp.length&&st!=='recusada'?`<div class="bad">Já existe aula aprovada neste dia: ${cAp.map(desc).join('; ')}.</div>`:''}
   ${cPe.length&&st==='pendente'?`<div class="alt">Outra solicitação pendente para o mesmo dia: ${cPe.map(desc).join('; ')}. Só uma pode ser aprovada.</div>`:''}
@@ -467,11 +483,26 @@ function renderAprov(){
 }
 /* ---------- Devolutiva por WhatsApp ---------- */
 const numWA=t=>{let d=String(t||'').replace(/\D/g,'');if(d.length===10||d.length===11)d='55'+d;return d.length>=12&&d.length<=13?d:''};
+/* turma e formato da aula */
+const COND={demo:'Só demonstração do professor',pratica:'Os alunos praticam',misto:'Demonstração + prática dos alunos'};
+const praticam=c=>c==='pratica'||c==='misto';
+function txtTurma(a){
+ if(!a.alunos&&!a.conducao)return'';
+ return[a.alunos?`${a.alunos} alunos`:'',COND[a.conducao]||'',praticam(a.conducao)&&a.grupos?`${a.grupos} grupo${a.grupos>1?'s':''} de ${a.porGrupo} aluno${a.porGrupo>1?'s':''}`:''].filter(Boolean).join(' · ');
+}
+function avisosTurma(a){
+ const av=[],P=PL.PASSOS[a.passo];if(!a.conducao)return av;
+ if(praticam(a.conducao)&&a.grupos&&a.porGrupo&&a.alunos&&a.grupos*a.porGrupo!==a.alunos)av.push(`Grupos: ${a.grupos} × ${a.porGrupo} = ${a.grupos*a.porGrupo} alunos, mas a turma tem ${a.alunos}.`);
+ if(praticam(a.conducao)&&P?.fmt==='D')av.push('O professor pretende que os alunos pratiquem, mas a prática está prevista como demonstrativa no plano.');
+ if(a.conducao==='demo'&&P?.fmt==='H')av.push('Prática prevista como hands-on, mas o professor fará só demonstração.');
+ if(praticam(a.conducao)&&a.grupos&&a.pecas?.length&&a.grupos>a.pecas.length)av.push(`${a.grupos} grupos para ${a.pecas.length} peça${a.pecas.length>1?'s':''}.`);
+ return av;
+}
 function msgWA(a,st,texto){
  const dia=cap(new Intl.DateTimeFormat('pt-BR',{weekday:'long'}).format(fromIso(a.data)))+', '+a.data.slice(8,10)+'/'+a.data.slice(5,7)+'/'+a.data.slice(0,4);
  const linhas=[`Olá, ${a.professor}!`,''];
  if(st==='aprovada'){
-  linhas.push(`Sua solicitação de aula prática na ${uni.nome} foi APROVADA.`,'',`Data: ${dia}`,`Horário: ${a.inicio} às ${a.fim}`,`Prática: ${a.pratica}`,`Turma: ${a.turma}`,'','Peças reservadas:',...a.pecas.map(q=>`• ${q.codigo} – ${q.segmento||'peça'}`));
+  linhas.push(`Sua solicitação de aula prática na ${uni.nome} foi APROVADA.`,'',`Data: ${dia}`,`Horário: ${a.inicio} às ${a.fim}`,`Prática: ${a.pratica}`,`Turma: ${a.turma}`,...(txtTurma(a)?[`Formato: ${txtTurma(a)}`]:[]),'','Peças reservadas:',...a.pecas.map(q=>`• ${q.codigo} – ${q.segmento||'peça'}`));
   if(texto)linhas.push('',`Observação da coordenação: ${texto}`);
  }else{
   linhas.push(`Sua solicitação de aula prática na ${uni.nome} não pôde ser aprovada.`,'',`Data solicitada: ${dia}, ${a.inicio} às ${a.fim}`,`Prática: ${a.pratica}`,'',`Justificativa: ${texto||'—'}`,'',`Se quiser, faça uma nova solicitação: ${LINK_PROF}`);
