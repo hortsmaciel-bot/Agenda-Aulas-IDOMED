@@ -103,7 +103,7 @@
     <span style="color:var(--pend)"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.6"/></svg>Data em avaliação pela coordenação</span>
     <span><i style="background:var(--goldbg);border:1px solid var(--gold)"></i>Feriado: bloqueado</span>
     <span><i style="background:repeating-linear-gradient(135deg,transparent 0 3px,var(--mute) 3px 4px);border:1px solid var(--line)"></i>Segunda-feira: sob consulta</span>
-    <span><i style="background:repeating-linear-gradient(135deg,#cfe2f1 0 3px,#f5f9fc 3px 6px);border:1px solid #c9dcec"></i>Descong.: algumas peças travadas (as demais seguem livres)</span><span><i style="background:repeating-linear-gradient(135deg,#f6dfb5 0 3px,#fdf3e3 3px 6px);border:1px solid #ecd3a6"></i>Descong.?: peças de pedido em avaliação</span><span id="legcanc" hidden><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="#5d6b69" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M3.8 12.2l8.4-8.4"/></svg>Aula cancelada (lembrete, só a coordenação vê)</span>
+    <span><i style="background:repeating-linear-gradient(135deg,#cfe2f1 0 3px,#f5f9fc 3px 6px);border:1px solid #c9dcec"></i>Descong.: algumas peças travadas (as demais seguem livres)</span><span><i style="background:repeating-linear-gradient(135deg,#f6dfb5 0 3px,#fdf3e3 3px 6px);border:1px solid #ecd3a6"></i>Descong.?: peças de pedido em avaliação</span><span><i style="background:repeating-linear-gradient(135deg,#f3d9d6 0 3px,#fdf1ef 3px 6px);border:1px solid #e9c3be"></i>Período de provas (PR1, PR2, 2ª chamada, prova final, substitutiva): sem agendamento</span><span id="legcanc" hidden><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="#5d6b69" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M3.8 12.2l8.4-8.4"/></svg>Aula cancelada (lembrete, só a coordenação vê)</span>
    </div>
   </section>
   <aside class="card" aria-live="polite">
@@ -209,6 +209,7 @@
    <label>Término da aula<input id="ffim" type="time" step="300" required></label>
   </div>
   <label>Prática<select id="fpasso"></select></label>
+  <label id="foutrawrap" hidden>Qual prática? <small>(escreva a prática que você vai realizar)</small><input id="foutra" maxlength="140" placeholder="Ex.: Dissecção do plexo braquial" autocomplete="off"></label>
   <p class="dica" id="fdica"></p>
   <fieldset class="pf"><legend>Peças para a aula · <b id="fpcount">nenhuma selecionada</b></legend>
    <div class="pgrid" id="fplist"></div>
@@ -347,6 +348,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
 <script>window.AGENDA_MODO='coord';</script>
+<script src="calendario-academico.js"></script>
 <script src="plano.js"></script>
 <script src="app.js"></script>
 </body>
