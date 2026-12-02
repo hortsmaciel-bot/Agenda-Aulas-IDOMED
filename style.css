@@ -454,4 +454,3 @@ input:focus,select:focus,textarea:focus{border-color:var(--teal);outline:none;bo
 
 /* lista de unidades: editar e abrir */
 #aul li .b{display:flex;gap:6px;flex:none}
-
