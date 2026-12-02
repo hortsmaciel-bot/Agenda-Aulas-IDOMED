@@ -891,19 +891,25 @@ $('prdel').addEventListener('click',async()=>{
 
 /* ---------- Gerenciar unidades ---------- */
 opts($('auf'),Object.entries(UFS).map(([k,n])=>[k,n+' ('+k+')']),'RJ');
-let aEdit=null,aDelArmado=false;
+let aEdit=null,aDelArmado=false,nPecasUni={};
+async function contarPecasUni(){
+ try{const r=await sb.from('pecas').select('unidade_id');if(r.error)return;nPecasUni={};for(const u of unidades)nPecasUni[u.id]=0;for(const x of r.data||[])nPecasUni[x.unidade_id]=(nPecasUni[x.unidade_id]||0)+1}catch(e){}
+}
 function renderAdmLista(){
  $('atit').textContent='Unidades';$('asub').textContent='Cadastre e edite as unidades que usam a agenda.';
  $('alista').hidden=false;$('aform').hidden=true;
- $('aul').innerHTML=unidades.length?[...unidades].sort((a,b)=>a.nome.localeCompare(b.nome,'pt')).map(u=>`<li><div><strong>${esc(u.nome)}</strong><small>${esc(u.cidade)} · ${esc(u.uf)} · ${u.feriados.length} ${u.feriados.length===1?'feriado local':'feriados locais'}</small></div><button class="btn" data-u="${esc(u.id)}">Editar</button></li>`).join(''):'<li><div><small>Nenhuma unidade cadastrada.</small></div></li>';
+ $('aul').innerHTML=unidades.length?[...unidades].sort((a,b)=>a.nome.localeCompare(b.nome,'pt')).map(u=>`<li><div><strong>${esc(u.nome)}</strong><small>${esc(u.cidade)} · ${esc(u.uf)} · ${u.feriados.length} ${u.feriados.length===1?'feriado local':'feriados locais'}${nPecasUni[u.id]!=null?` · ${nPecasUni[u.id]} peça${nPecasUni[u.id]===1?'':'s'}`:''}</small></div><span class="b"><button class="btn" data-u="${esc(u.id)}">Editar</button><button class="btn pri" data-abrir="${esc(u.id)}">Abrir</button></span></li>`).join(''):'<li><div><small>Nenhuma unidade cadastrada.</small></div></li>';
 }
 function abrirAdmForm(id){
  aEdit=id?unidades.find(u=>u.id===id):null;aDelArmado=false;
- $('atit').textContent=aEdit?'Editar unidade':'Nova unidade';$('asub').textContent=aEdit?aEdit.nome:'Os feriados nacionais e o bloqueio das segundas-feiras já entram automaticamente.';
+ $('atit').textContent=aEdit?'Editar unidade':'Nova unidade';$('asub').textContent=aEdit?aEdit.nome:'O calendário acadêmico (feriados e provas), o bloqueio das segundas-feiras e o catálogo de práticas já valem automaticamente.';
  $('alista').hidden=true;$('aform').hidden=false;
  $('anome').value=aEdit?.nome||'';$('auf').value=aEdit?.uf||'RJ';$('acid').value=aEdit?.cidade||'';
  $('afer').value=(aEdit?.feriados||[]).map(f=>{const[m,d]=f.dia.split('-');return`${d}/${m} ${f.nome}${f.tipo&&f.tipo!=='Feriado local'?' - '+f.tipo:''}`}).join('\n');
  $('aerr').textContent='';$('adel').hidden=!aEdit;$('adel').textContent='Excluir unidade';
+ const semPecas=!aEdit||(nPecasUni[aEdit.id]===0);$('acopwrap').hidden=!semPecas;
+ const fontes=[...unidades].filter(u=>(nPecasUni[u.id]||0)>0).sort((a,b)=>(nPecasUni[b.id]||0)-(nPecasUni[a.id]||0)||a.nome.localeCompare(b.nome,'pt'));
+ opts($('acop'),[...fontes.filter(u=>u.id!==aEdit?.id).map(u=>[u.id,`${u.nome} (${nPecasUni[u.id]} peças)`]),['',aEdit?'Não copiar peças agora':'Nenhuma: começar sem peças']],fontes.find(u=>u.id!==aEdit?.id)?.id||'');
  $('anome').focus();
 }
 function lerFeriados(txt){
@@ -917,11 +923,22 @@ function lerFeriados(txt){
  });
  return{out,erros};
 }
-$('eadm').addEventListener('click',()=>{renderAdmLista();$('dadm').showModal()});
+$('eadm').addEventListener('click',async()=>{renderAdmLista();$('dadm').showModal();await contarPecasUni();if(!$('alista').hidden)renderAdmLista()});
 $('axx').addEventListener('click',()=>$('dadm').close());
-$('anova').addEventListener('click',()=>abrirAdmForm());
+$('anova').addEventListener('click',async()=>{if(!Object.keys(nPecasUni).length)await contarPecasUni();abrirAdmForm()});
 $('avolta').addEventListener('click',renderAdmLista);
-$('aul').addEventListener('click',e=>{const b=e.target.closest('[data-u]');if(b)abrirAdmForm(b.dataset.u)});
+$('aul').addEventListener('click',e=>{const b=e.target.closest('[data-u]');if(b){abrirAdmForm(b.dataset.u);return}
+ const o=e.target.closest('[data-abrir]');if(o){$('dadm').close();entrar(o.dataset.abrir)}});
+/* copia a estrutura de peças de outra unidade (tipo, sexo, papel, práticas liberadas), com códigos provisórios */
+async function copiarPecas(origem,destino){
+ const r=await sb.from('pecas').select('*').eq('unidade_id',origem);if(r.error)throw r.error;
+ const sig={'Torso com cabeça':'TC','Torso com membros':'TM','Membro superior':'MS','Membro inferior':'MI','Cabeça':'CAB'},cont={};
+ const lst=(r.data||[]).sort((a,b)=>String(a.segmento).localeCompare(String(b.segmento))||String(a.codigo).localeCompare(String(b.codigo)));
+ const novas=lst.map(x=>{const s=sig[x.segmento]||'P';cont[s]=(cont[s]||0)+1;const codigo=`${s}-${pad(cont[s])}`;
+  return{id:destino+'-'+slug(codigo),unidade_id:destino,codigo,segmento:x.segmento,sexo:x.sexo,situacao:'disponivel',papel:x.papel||'',bloqueios:[],praticas_off:Array.isArray(x.praticas_off)?x.praticas_off:[],obs:'Código provisório: troque pelo código real da peça.',atualizado_em:new Date().toISOString()}});
+ if(novas.length){const w=await sb.from('pecas').upsert(novas);if(w.error)throw w.error}
+ return novas.length;
+}
 $('aform').addEventListener('submit',async e=>{e.preventDefault();
  const nome=$('anome').value.trim(),uf=$('auf').value,cidade=$('acid').value.trim();
  if(!nome||!cidade){$('aerr').textContent='Preencha o nome da unidade e a cidade.';return}
@@ -933,8 +950,11 @@ $('aform').addEventListener('submit',async e=>{e.preventDefault();
  $('aok').disabled=true;
  try{
   const r=await sb.from('unidades').upsert({id,...doc});if(r.error)throw r.error;
-  await carregarUnidades();
-  toast(aEdit?'Unidade atualizada.':'Unidade cadastrada.');renderAdmLista();
+  let copiadas=0;const origem=!$('acopwrap').hidden?$('acop').value:'';
+  if(origem)copiadas=await copiarPecas(origem,id);
+  if(!aEdit){ls.set('idomed-unidade',id);$('euf').value='';$('ecid').value='';$('eun').value=''}
+  await carregarUnidades();await contarPecasUni();
+  toast(aEdit?`Unidade atualizada${copiadas?` com ${copiadas} peças de modelo`:''}.`:`Unidade cadastrada${copiadas?` com ${copiadas} peças de modelo`:''}. Ela já está selecionada na tela inicial: clique em Abrir.`);renderAdmLista();
  }catch(err){$('aerr').textContent=msgErro(err)}
  finally{$('aok').disabled=false}
 });
@@ -1011,4 +1031,6 @@ renderEntrada();
  if(session)await entrouCoord();else mostrarLogin('entrar');
 })();
 }
+
+
 
