@@ -451,3 +451,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--teal);outline:none;bo
 .nova-pr b{color:var(--pend)}.nova-pr .b{display:flex;gap:6px}.nova-pr .btn{height:34px;padding:0 12px;font-size:13px}
 
 @media(max-width:600px){.prlist{grid-template-columns:1fr}}
+
+/* lista de unidades: editar e abrir */
+#aul li .b{display:flex;gap:6px;flex:none}
+
