@@ -191,22 +191,31 @@ function normUni(id,x){
 }
 function renderEntrada(){
  const ultima=unidades.find(u=>u.id===ls.get('idomed-unidade'));
- const ufs=[...new Set(unidades.map(u=>u.uf))].sort();
- $('esub').textContent=unidades.length?'Escolha o estado, a cidade e a unidade em que você dará aula.':'Nenhuma unidade cadastrada ainda.';
+ const ufs=[...new Set(unidades.map(u=>u.uf))].sort((a,b)=>(UFS[a]||a).localeCompare(UFS[b]||b,'pt'));
+ $('esub').textContent=unidades.length?'Escolha a unidade em que você dará aula (o estado e a cidade ajudam a filtrar a lista).':'Nenhuma unidade cadastrada ainda.';
  $('fent').hidden=!unidades.length;
- opts($('euf'),ufs.map(u=>[u,(UFS[u]||u)]),$('euf').value||ultima?.uf);
- const cids=[...new Set(unidades.filter(u=>u.uf===$('euf').value).map(u=>u.cidade))].sort((a,b)=>a.localeCompare(b,'pt'));
- opts($('ecid'),cids.map(c=>[c,c]),$('ecid').value||ultima?.cidade);
+ /* "Todos": a lista de unidades mostra todas, agrupadas por cidade e estado */
+ const ufAtual=$('euf').dataset.v??'';
+ opts($('euf'),[['','Todos os estados'],...ufs.map(u=>[u,(UFS[u]||u)])],ufs.includes(ufAtual)?ufAtual:'');
+ const cids=[...new Set(unidades.filter(u=>!$('euf').value||u.uf===$('euf').value).map(u=>u.cidade))].sort((a,b)=>a.localeCompare(b,'pt'));
+ const cidAtual=$('ecid').dataset.v??'';
+ opts($('ecid'),[['','Todas as cidades'],...cids.map(c=>[c,c])],cids.includes(cidAtual)?cidAtual:'');
  renderOps(ultima?.id);
 }
 function renderOps(marcar){
- const lst=unidades.filter(u=>u.uf===$('euf').value&&u.cidade===$('ecid').value).sort((a,b)=>a.nome.localeCompare(b.nome,'pt'));
+ const uf=$('euf').value,cid=$('ecid').value;
+ const lst=unidades.filter(u=>(!uf||u.uf===uf)&&(!cid||u.cidade===cid)).sort((a,b)=>a.uf.localeCompare(b.uf)||a.cidade.localeCompare(b.cidade,'pt')||a.nome.localeCompare(b.nome,'pt'));
  const atual=$('eun').value||marcar;
- opts($('eun'),[['','Selecione a unidade'],...lst.map(u=>[u.id,u.nome])],lst.length===1?lst[0].id:atual);
- $('eun').options[0].disabled=true;
+ const grupos=new Map();for(const u of lst){const g=`${u.cidade} · ${u.uf}`;if(!grupos.has(g))grupos.set(g,[]);grupos.get(g).push(u)}
+ const sel=$('eun');
+ sel.innerHTML='<option value="" disabled>Selecione a unidade</option>'+(grupos.size>1
+  ?[...grupos].map(([g,us])=>`<optgroup label="${esc(g)}">${us.map(u=>`<option value="${esc(u.id)}">${esc(u.nome)}</option>`).join('')}</optgroup>`).join('')
+  :lst.map(u=>`<option value="${esc(u.id)}">${esc(u.nome)}</option>`).join(''));
+ const alvo=lst.length===1?lst[0].id:(lst.some(u=>u.id===atual)?atual:'');
+ sel.value=alvo;
 }
-$('euf').addEventListener('change',()=>{$('ecid').value='';$('eun').value='';renderEntrada()});
-$('ecid').addEventListener('change',()=>{$('eun').value='';renderOps()});
+$('euf').addEventListener('change',()=>{$('euf').dataset.v=$('euf').value;$('ecid').dataset.v='';$('eun').value='';renderEntrada()});
+$('ecid').addEventListener('change',()=>{$('ecid').dataset.v=$('ecid').value;$('eun').value='';renderOps()});
 $('eun').addEventListener('change',()=>{$('eerr').textContent=''});
 $('fent').addEventListener('submit',e=>{e.preventDefault();
  const id=$('eun').value;
@@ -952,7 +961,7 @@ $('aform').addEventListener('submit',async e=>{e.preventDefault();
   const r=await sb.from('unidades').upsert({id,...doc});if(r.error)throw r.error;
   let copiadas=0;const origem=!$('acopwrap').hidden?$('acop').value:'';
   if(origem)copiadas=await copiarPecas(origem,id);
-  if(!aEdit){ls.set('idomed-unidade',id);$('euf').value='';$('ecid').value='';$('eun').value=''}
+  if(!aEdit){ls.set('idomed-unidade',id);$('euf').dataset.v='';$('ecid').dataset.v='';$('eun').value=''}
   await carregarUnidades();await contarPecasUni();
   toast(aEdit?`Unidade atualizada${copiadas?` com ${copiadas} peças de modelo`:''}.`:`Unidade cadastrada${copiadas?` com ${copiadas} peças de modelo`:''}. Ela já está selecionada na tela inicial: clique em Abrir.`);renderAdmLista();
  }catch(err){$('aerr').textContent=msgErro(err)}
@@ -1031,4 +1040,5 @@ renderEntrada();
  if(session)await entrouCoord();else mostrarLogin('entrar');
 })();
 }
+
 
